@@ -1,4 +1,5 @@
 from __future__ import unicode_literals
+from datetime import timedelta
 import io
 import json
 import zipfile
@@ -78,6 +79,11 @@ def daily_report_view(request):
                   build_report_web_context(force_refresh=force_refresh))
 
 
+def _whole_second_runtime(now, started):
+    """Drop sub-second microseconds so timedelta.__str__() prints HH:MM:SS."""
+    return timedelta(seconds=max(0, round((now - started).total_seconds())))
+
+
 @staff_member_required
 def running_jobs_view(request):
     """
@@ -120,7 +126,7 @@ def running_jobs_view(request):
                 w['workflow_category'], w['workflow_category'] or 'Unknown'),
             'email': w['email'],
             'created_date': w['created_date'],
-            'runtime': now - w['created_date'],
+            'runtime': _whole_second_runtime(now, w['created_date']),
             'steps_total': len(steps),
             'steps_done': done,
             'steps_running': running,
@@ -141,7 +147,7 @@ def running_jobs_view(request):
                 status_labels.get(b['status'], b['status'])),
             'email': b['email'],
             'created_date': b['date'],
-            'runtime': now - b['date'],
+            'runtime': _whole_second_runtime(now, b['date']),
             'steps_total': 1,
             'steps_done': 0,
             'steps_running': 1 if is_running else 0,

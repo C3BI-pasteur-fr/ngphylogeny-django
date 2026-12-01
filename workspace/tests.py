@@ -833,6 +833,35 @@ class RunningJobsViewTest(TestCase):
         # 1 of "Older run"'s 2 datasets is 'ok'.
         self.assertIn('1 / 2', content)
 
+    def test_runtime_is_rounded_to_whole_seconds(self):
+        User.objects.create_user('staffuser', password='pw', is_staff=True)
+        self.client.login(username='staffuser', password='pw')
+
+        fixed_now = timezone.now().replace(microsecond=800000)
+        ws = WorkspaceHistory.objects.create(
+            history='hist-frac', name='Fractional run', email='',
+            monitored=True, finished=False, deleted=False,
+            source_ip='127.0.0.1', workflow_category='OneClick',
+            workflow_steps='', galaxy_server=self.server)
+        WorkspaceHistory.objects.filter(pk=ws.pk).update(
+            created_date=fixed_now - timedelta(seconds=39, microseconds=226169))
+
+        br = BlastRun.objects.create(
+            query_id='blast-frac', status=BlastRun.RUNNING,
+            server=BlastRun.NCBI, blastprog='blastn', deleted=False)
+        BlastRun.objects.filter(pk=br.pk).update(
+            date=fixed_now - timedelta(seconds=12, microseconds=700000))
+
+        with patch('workspace.views.timezone.now', return_value=fixed_now):
+            response = self.client.get('/workspace/running')
+
+        self.assertEqual(response.status_code, 200)
+        content = response.content.decode()
+        self.assertIn('>0:00:39<', content)
+        self.assertIn('>0:00:13<', content)
+        self.assertNotIn('0:00:39.', content)
+        self.assertNotIn('0:00:12.', content)
+
 
 class JobCompletionEmailTest(TestCase):
     """
