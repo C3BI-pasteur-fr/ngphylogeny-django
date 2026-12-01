@@ -1198,12 +1198,14 @@ an API key or the DB/Django secrets less protected than they need to be.
 
 **The init Job's `GALAXY_WORKFLOW_IDS` CI/CD variable (plain, optional)
 should be set to the 4 known galaxy.pasteur.fr base-workflow ids**:
-`0c0a83400cbba3e9` (FastME/OneClick), `7e182aa7ef0fb860`
-(FastTree/OneClick), `617de6dd70aae83a` (PhyML/OneClick),
-`6f4b7c17419da3e5` (PhyML+SMS/OneClick) — long-lived ids, created once on
-2019-01-16 and never touched since (found via the real production
-database dump, `ngphylo_dump.sql`, not the k8s namespace's own near-empty
-dev DB). Passed as `NGPHYLO_GALAXY_WORKFLOW_IDS` to `docker/init.sh`,
+`dbfbd382d833a474` (FastME/OneClick), `38633fa4b21726f3`
+(FastTree/OneClick), `ade26f416efc9a5d` (PhyML/OneClick),
+`501a69be666867c4` (PhyML-SMS/OneClick) — the same 4 original workflows
+(created 2018-04-17), re-encoded after galaxy.pasteur.fr's `id_secret`
+changed during the 2026-11-17 outage (previous ids were
+`0c0a83400cbba3e9`, `7e182aa7ef0fb860`, `617de6dd70aae83a`,
+`6f4b7c17419da3e5` — see the recovery section at the end of this file).
+Passed as `NGPHYLO_GALAXY_WORKFLOW_IDS` to `docker/init.sh`,
 which uses `importworkflows --wfids=...` (fetches those specific ids
 directly, one GET per id) instead of `--wfnamefile=wfnames.txt` (lists
 and filters Galaxy's whole workflow collection by name) whenever this
@@ -5027,3 +5029,41 @@ Slurm, inside the Galaxy container, had drained its only node
 every job sat `queued`. After any disk-full incident, check `docker exec
 <container> true` for every container and `sinfo -R` inside Galaxy.
 IFB_CLOUD.md (untracked) has the commands.
+
+### Recovery when galaxy.pasteur.fr came back (2026-12-01): new `id_secret` and API key
+
+When `galaxy.pasteur.fr` (Galaxy 22.05.1) returned after the 2026-11-17
+outage, both the `ngphylogeny` API key and Galaxy's `id_secret` had
+changed. Tool IDs were unaffected: all 26 `Tool` rows in the prod DB
+(25 in the `phylogeny` panel plus `FastME 2.1.6.1_1`, which step 4 of
+`FastME/OneClick` uses) and all 4 Pasteur BLAST wrappers in
+`settings.BLASTS['pasteur']['progs']` still resolved `HTTP 200` with
+identical IDs and versions.
+
+Every encoded Galaxy ID from before the outage, however, returned
+`HTTP 400: Wrong id (...) specified, unable to decode` (`err_code:
+400009`):
+- **Base workflows**: the 4 original workflows (`create_time` 2018-04-17)
+  still existed under new encoded IDs (`dbfbd382d833a474`,
+  `38633fa4b21726f3`, `ade26f416efc9a5d`, `501a69be666867c4`), with every
+  step's `tool_id` still an exact match for the prod DB `Tool` table.
+  `GALAXY_WORKFLOW_IDS` (GitLab CI/CD and local `.env`) was updated so
+  `init`'s `importworkflows --wfids=...` refreshes all 4 `category='base'`
+  rows in place via `update_or_create(..., slug=slugify(wfname))`.
+- **Pre-outage rows & Galaxy backlog**: because `deleteoldgalaxyworkflows`
+  and `deleteoldgalaxyhistory` only mark rows deleted when Galaxy confirms
+  deletion, any pre-outage `deleted=False` rows would otherwise fail with
+  `HTTP 400` and retry every night forever, while their Galaxy-side
+  counterparts (now under new encoded IDs) could never be matched by
+  Django. Cleaned manually before redeploying:
+  - Prod DB (`ngphylogenyfr-prod`): deleted 4,654 non-base `deleted=False`
+    `Workflow` rows (keeping the 4 `base` rows); marked 4,680 pre-outage
+    `WorkspaceHistory` rows `deleted=True` with `history_content_json`/
+    `history_info_json` cleared (preserving all 726,553 rows for usage
+    reports).
+  - Dev DB (`ngphylogenyfr-dev`): deleted 11 non-base `deleted=False`
+    `Workflow` rows and marked 14 pre-outage `WorkspaceHistory` rows
+    `deleted=True`.
+  - Galaxy (`galaxy.pasteur.fr`): deleted 4,521 pre-outage non-base
+    workflows (leaving only the 4 base workflows) and deleted+purged all
+    4,622 pre-outage active histories (`0` active, `0` unpurged left).
