@@ -5067,3 +5067,12 @@ Every encoded Galaxy ID from before the outage, however, returned
   - Galaxy (`galaxy.pasteur.fr`): deleted 4,521 pre-outage non-base
     workflows (leaving only the 4 base workflows) and deleted+purged all
     4,622 pre-outage active histories (`0` active, `0` unpurged left).
+- **Usage history from the temporary IFB VM (`vm344`, 2026-11-17 →
+  2026-12-01)**: imported 4,577 `WorkspaceHistory` rows and 13 `BlastRun`
+  rows into `ngphylogenyfr-prod` (all marked `deleted=True`). Because
+  `workspace_workspacehistory` has `UNIQUE (history, galaxy_server_id)`
+  and 941 standalone-Galaxy IDs collided with the September IFB VM's
+  already-imported rows (same default `id_secret`), each imported
+  `history` value was prefixed with `ifb_` (20 chars, fitting
+  `varchar(20)`). Tracked in untracked `ifb_vm344_imported_*_ids.txt`;
+  see `IFB_CLOUD.md` for the wind-down Caddy redirect and import notes.
