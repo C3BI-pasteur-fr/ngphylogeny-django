@@ -15,9 +15,9 @@
          first - see underscore-lodash-shim.js for why both, in that
          order, are required (a real bug in this package's own UMD
          build, not a choice made here). -->
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/underscore.js/1.8.3/underscore-min.js"></script>
+    <script src="{% static 'vendor/underscore-1.13.8/underscore-umd-min.js' %}"></script>
     <script>window.__phylotreeUnderscore = window._;</script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/lodash.js/4.17.21/lodash.min.js"></script>
+    <script src="{% static 'vendor/lodash-4.18.1/lodash.min.js' %}"></script>
     <script src="{% static 'phylotree-2.6.0/underscore-lodash-shim.js' %}"></script>
     <link rel="stylesheet" type="text/css" href="{% static 'phylotree-2.6.0/phylotree.css' %}"/>
     <link rel="stylesheet" type="text/css" href="{% static 'phylotree-2.6.0/phylotree-menus.css' %}"/>
@@ -82,9 +82,9 @@
         <div class="tree-toolbar">
             <div class="toolbar-group">
                 <div class="btn-group" role="group">
-                    <button type="button" class="btn btn-default btn-sm active" id="layout_linear">Linear</button>
-                    <button type="button" class="btn btn-default btn-sm" id="layout_circular" title="Radial layout, rooted at the center">Circular</button>
-                    <button type="button" class="btn btn-default btn-sm" id="layout_unrooted" title="Equal-angle unrooted layout (sometimes itself also called &quot;radial&quot;)">Unrooted</button>
+                    <button type="button" class="btn btn-outline-secondary btn-sm active" id="layout_linear">Linear</button>
+                    <button type="button" class="btn btn-outline-secondary btn-sm" id="layout_circular" title="Radial layout, rooted at the center">Circular</button>
+                    <button type="button" class="btn btn-outline-secondary btn-sm" id="layout_unrooted" title="Equal-angle unrooted layout (sometimes itself also called &quot;radial&quot;)">Unrooted</button>
                 </div>
             </div>
             <div class="toolbar-group">
@@ -98,14 +98,14 @@
             </div>
             <div class="toolbar-group">
                 <div class="btn-group" role="group">
-                    <button type="button" class="btn btn-default btn-sm" id="zoom_out" title="Zoom out">
-                        <span class="glyphicon glyphicon-zoom-out"></span>
+                    <button type="button" class="btn btn-outline-secondary btn-sm" id="zoom_out" title="Zoom out">
+                        <i class="bi bi-zoom-out"></i>
                     </button>
-                    <button type="button" class="btn btn-default btn-sm" id="zoom_in" title="Zoom in">
-                        <span class="glyphicon glyphicon-zoom-in"></span>
+                    <button type="button" class="btn btn-outline-secondary btn-sm" id="zoom_in" title="Zoom in">
+                        <i class="bi bi-zoom-in"></i>
                     </button>
-                    <button type="button" class="btn btn-default btn-sm" id="zoom_reset" title="Reset view">
-                        <span class="glyphicon glyphicon-refresh"></span>
+                    <button type="button" class="btn btn-outline-secondary btn-sm" id="zoom_reset" title="Reset view">
+                        <i class="bi bi-arrow-clockwise"></i>
                     </button>
                 </div>
             </div>
@@ -122,14 +122,14 @@
                 <input type="range" id="tree_height_range" min="300" max="3000" step="50" value="800">
             </div>
             <div class="toolbar-group">
-                <button type="button" class="btn btn-default btn-sm" id="copy_tip_names" title="Copy the selected clade's tip names to the clipboard">
+                <button type="button" class="btn btn-outline-secondary btn-sm" id="copy_tip_names" title="Copy the selected clade's tip names to the clipboard">
                     Copy selected tip names
                 </button>
             </div>
             <div class="toolbar-group">
                 <div class="btn-group" role="group">
-                    <button type="button" class="btn btn-default btn-sm" id="export_svg" title="Export the tree as an SVG image">Export SVG</button>
-                    <button type="button" class="btn btn-default btn-sm" id="export_png" title="Export the tree as a PNG image">Export PNG</button>
+                    <button type="button" class="btn btn-outline-secondary btn-sm" id="export_svg" title="Export the tree as an SVG image">Export SVG</button>
+                    <button type="button" class="btn btn-outline-secondary btn-sm" id="export_png" title="Export the tree as a PNG image">Export PNG</button>
                 </div>
             </div>
         </div>

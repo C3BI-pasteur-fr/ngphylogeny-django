@@ -4,22 +4,24 @@
 {% load i18n %}
 {% block stylesheet %}
     {% include "include/upload_size_check.html" %}
-    <link href="https://gitcdn.github.io/bootstrap-toggle/2.2.2/css/bootstrap-toggle.min.css" rel="stylesheet">
-    <script src="https://gitcdn.github.io/bootstrap-toggle/2.2.2/js/bootstrap-toggle.min.js"></script>
     <script src="{% static 'js/jquery.filer.min.js' %} "></script>
     <link rel="stylesheet" href="{% static 'css/jquery.filer.css' %}"/>
     <link rel="stylesheet" href="{% static 'css/workflows_form.css' %}"/>
     <script type="text/javascript">
         function test_data_case(test_param, data_case) {
-            if ($(data_case).attr('data-case') === test_param.val()) {
+            var currentVal;
+            if (test_param.is(':checkbox')) {
+                currentVal = test_param.is(':checked') ? 'true' : 'false';
+            } else if (test_param.length > 1) {
+                currentVal = test_param.filter(':checked').val();
+            } else {
+                currentVal = test_param.val();
+            }
+            if ($(data_case).attr('data-case') === currentVal) {
                 $(data_case).show();
             } else {
                 $(data_case).hide();
             }
-        }
-
-        function toggle_condition(test_field, toggle_elt) {
-            test_data_case(test_field, toggle_elt);
         }
 
         function jq_conv_id(myid) {
@@ -29,50 +31,46 @@
         function init_input_file() {
 
             var fileInput = $(':file').first();
-            var parentFileDiv = fileInput.parent().parent();
+            var parentFileDiv = fileInput.closest('.mb-3, .form-group');
+            if (!parentFileDiv.length) {
+                parentFileDiv = fileInput.parent();
+            }
             var ext = fileInput.data('ext');
             var input_name = fileInput.data('name');
 
             // read input file
-            parentFileDiv.append("<textarea id='filecontent_" + fileInput.attr('name') + "'"
-                + "class='textarea form-control' rows='10' cols='40' name='"
-                + fileInput.attr('name') + "'  ></textarea>"
+            parentFileDiv.append("<textarea id='filecontent_" + fileInput.attr('name') + "' "
+                + "class='textarea form-control mt-2' rows='10' cols='40' name='"
+                + fileInput.attr('name') + "'></textarea>"
             );
 
 
-            //fileInput.attr('required', false);
             //read file
             fileInput.change(function (evt) {
-                var fileDisplayArea = parentFileDiv.find('textarea');
                 parentFileDiv.find('textarea').val("");
-	        $("#id_blast_run").val("--");
-	        $("#id_galaxyfile").val("--");
+                $("#id_blast_run").val("--");
+                $("#id_galaxyfile").val("--");
             });
             parentFileDiv.find('textarea').change(function () {
-        	fileInput.val('');
-	        $("#id_blast_run").val("--");
+                fileInput.val('');
+                $("#id_blast_run").val("--");
                 $("#id_galaxyfile").val("--");
             });
 
-	    // If select changes, we fill the textarea with blast result
-	    // fasta file
-	    $("#id_blast_run").on('change', function (e) {
-	    	    var fileDisplayArea = parentFileDiv.find('textarea');
-	    	    fileDisplayArea.val("");
-	            fileInput.val('');
-	            $("#id_galaxyfile").val("--");
-	    });
+            // If select changes, clear file/textarea
+            $("#id_blast_run").on('change', function (e) {
+                parentFileDiv.find('textarea').val("");
+                fileInput.val('');
+                $("#id_galaxyfile").val("--");
+            });
 
-	    // If select changes, we fill the textarea with blast result
-	    // fasta file
-	    $("#id_galaxyfile").on('change', function (e) {
-	    	    var fileDisplayArea = parentFileDiv.find('textarea');
-	    	    fileDisplayArea.val("");
-	            fileInput.val('');
-	            $("#id_blast_run").val("--");
-	    });
+            $("#id_galaxyfile").on('change', function (e) {
+                parentFileDiv.find('textarea').val("");
+                fileInput.val('');
+                $("#id_blast_run").val("--");
+            });
 
-            parentFileDiv.append("<button id='cleanTextarea" + fileInput.attr('name') + "' type='button' class='btn btn-default'><span class='glyphicon glyphicon-trash'></span></button>");
+            parentFileDiv.append("<button id='cleanTextarea" + fileInput.attr('name') + "' type='button' class='btn btn-outline-secondary mt-2 me-1'><i class='bi bi-trash-fill'></i></button>");
             $("#cleanTextarea" + fileInput.attr('name')).click(this, function () {
                 parentFileDiv.find('textarea').val("");
                 fileInput.val('');
@@ -87,7 +85,7 @@
                 function (response) {
                     if ($.trim(response)) {
                         parentFileDiv.find('textarea').data('example', response);
-                        parentFileDiv.append("<button id='getExample" + fileInput.attr('name') + "' type='button' class='btn btn btn-info'><span class='glyphicon glyphicon-question-sign'> </span> Example</button>");
+                        parentFileDiv.append("<button id='getExample" + fileInput.attr('name') + "' type='button' class='btn btn-info text-white mt-2'><i class='bi bi-question-circle-fill'></i> Example</button>");
 
                         $('#getExample' + fileInput.attr('name')).click(function () {
 
@@ -102,61 +100,29 @@
     <script type="text/javascript">
         $(document).ready(function () {
 
-            //put label on the top of checkbox//
-            $('[data-toggle="toggle"]').each(function () {
-		if (this.id) {
-	            $(this).parent().prepend("<input type='hidden' value='false' name='"+ $(this).attr('name')+"'/>");
-                    var checkbox_label = $('label[for="' + this.id + '"]>div');
-                    var parent = checkbox_label.parent();
-                    parent.after(checkbox_label).addClass('control-label');
-                    parent.parent().removeClass("checkbox").before(parent);
+            // Style boolean fields as native Bootstrap 5 switches and include
+            // a hidden 'false' fallback so unchecked switches submit 'false'.
+            $('[data-bs-switch="true"]').each(function () {
+                $(this).closest('.form-check').addClass('form-switch');
+                if (this.name) {
+                    $(this).before("<input type='hidden' value='false' name='" + $(this).attr('name') + "'/>");
                 }
             });
 
             //hide or show conditionals fields
             $('[data-test]').each(function (index, elt) {
 
-                // search related test_param
+                // search related test_param (excluding hidden boolean fallbacks)
                 var m_id = $(elt).attr("data-test");
-                var test_param = $('input[name="' + jq_conv_id(m_id) + '"], ' +
+                var test_param = $('input[name="' + jq_conv_id(m_id) + '"]:not([type="hidden"]), ' +
                     'select[name="' + jq_conv_id(m_id) + '"]'
                 );
 
-                // if radiobox
-                if (test_param.length > 1) {
-                    test_data_case(test_param.filter(':checked'), $(elt));
-                }
-                else if (test_param.length === 1) {
-
-                    // if checkbox
-                    if (test_param.attr("data-toggle")) {
-                        toggle_condition(test_param, $(elt));
-                    } else {
-                        // if selectbox
-                        test_data_case(test_param, $(elt));
-                    }
-                }
-
+                test_data_case(test_param, $(elt));
                 test_param.change(function () {
-                    // if radiobox
-                    if (test_param.length > 1) {
-                        test_data_case(test_param.filter(':checked'), $(elt));
-                    }
-                    else if (test_param.length === 1) {
-
-                        // if checkbox
-                        if (test_param.attr("data-toggle")) {
-                            toggle_condition(test_param, $(elt));
-                        } else {
-                            // if selectbox
-                            test_data_case(test_param, $(elt));
-                        }
-                    }
+                    test_data_case(test_param, $(elt));
                 });
             });
-            //scrollspy navbar
-            $('body').attr('data-target', '#navbar-tool').attr('data-spy', 'scroll');
-            $('#navbar-tool').affix({offset: {top: $('#navbar-tool').offset().top}});
             init_input_file();
         });
     </script>
@@ -171,11 +137,11 @@
     <h4>Configure your workflow</h4>
     <div class="row">
         <div class="col-md-3">
-            <nav id="navbar-tool">
-                <ul class="nav nav-pills nav-stacked">
+            <nav id="navbar-tool" class="sticky-tool-nav">
+                <ul class="nav nav-pills flex-column">
                     {% for toolform in form_list %}
-                        <li class="tool_li">
-                            <a href="#tool-{{ forloop.counter }}">
+                        <li class="nav-item tool_li">
+                            <a class="nav-link" href="#tool-{{ forloop.counter }}">
                                 {{ toolform.tool_name }}
                             </a>
                         </li>
@@ -193,20 +159,20 @@
 			<strong>Error!</strong> {{ fileerror }}
 		      </div>
 		      {% endif %}
-                        <div class="panel panel-info">
-                            <div class="panel-heading">Choose a file or Paste content <br/>(Fasta format with more than 3 sequences)</div>
-                            <div class="panel-body">
-                                <div class="form-group">
-                                  <input data-ext="fasta" name="file" type="file">
-				  Blast runs
-                                  <select name="blastrun" class="select form-control" id="id_blast_run"> 
+                        <div class="card border-info mb-3 p-0">
+                            <div class="card-header bg-info-subtle">Choose a file or Paste content <br/>(Fasta format with more than 3 sequences)</div>
+                            <div class="card-body">
+                                <div class="mb-3">
+                                  <input data-ext="fasta" name="file" type="file" class="form-control mb-2">
+				  <label for="id_blast_run" class="form-label">Blast runs</label>
+                                  <select name="blastrun" class="form-select mb-2" id="id_blast_run">
 				    <option value="--">--</option>
 				    {% for bid, bname in blastruns %}
 				    <option value="{{bid}}">{{bname}} ({{bid}})</option>
 				    {% endfor %}
 				  </select>
-				  Files in session
-                                  <select name="galaxyfile" class="select form-control" id="id_galaxyfile"> 
+				  <label for="id_galaxyfile" class="form-label">Files in session</label>
+                                  <select name="galaxyfile" class="form-select" id="id_galaxyfile">
 				    <option value="--">--</option>
 				    {% for compfile in compatibleinputs %}
 				    <option value="{{ compfile.id }}">{{ compfile.name }} ({{ compfile.id }})</option>
@@ -228,8 +194,10 @@
 
                     <div class="row">
                         <hr>
-                        <input name="submit" value="Submit" class="btn btn-primary pull-right" id="submit"
-                               type="submit">
+                        <div class="d-flex justify-content-end">
+                            <input name="submit" value="Submit" class="btn btn-primary" id="submit"
+                                   type="submit">
+                        </div>
                     </div>
                 </div>
             </form>
@@ -252,8 +220,9 @@
         }
 
         function updateActiveToolli(elt) {
-            $(".tool_li").removeClass("active");
+            $(".tool_li, .tool_li > a").removeClass("active");
             $(elt).addClass("active");
+            $(elt).find('a').addClass("active");
         }
 
         var acc = document.getElementsByClassName("accordion");
@@ -269,6 +238,7 @@
         $(function () {
             $(".tool_li").on("click", function () {
                 this.classList.toggle("active");
+                $(this).find('a').toggleClass("active");
                 var buttonTarget = $($(this).find('a').attr("href")).find('button')[0];
                 toggleToolForm(buttonTarget);
 

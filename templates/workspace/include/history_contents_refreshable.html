@@ -134,7 +134,9 @@ happens inside a script tag executed asynchronously relative to
     var treePreviewUrl = "{{ tree_preview_url|default:""|escapejs }}";
 
     $(function () {
-	$root.find('[data-toggle="tooltip"]').tooltip();
+	$root.find('[data-bs-toggle="tooltip"]').each(function () {
+	    bootstrap.Tooltip.getOrCreateInstance(this);
+	});
 
 	window.maybeBuildTreePreview(treePreviewDatasetId, treePreviewUrl);
 	// Only relocate the (possibly already-built, from an earlier poll)
@@ -370,25 +372,25 @@ happens inside a script tag executed asynchronously relative to
         </thead>
         <tbody>
           {% for file in object.history_content|dictsortreversed:"hid" %}
-          <tr {% if not file.visible %}class='hidden' {% endif %}>
+          <tr {% if not file.visible %}class='d-none' {% endif %}>
             <td id="{{ file.id }}" class="col-tool" data=''></td>
             <td class="col-step">{{ file.hid }}</td>
             <td class="col-filename" title="{{ file.name }}">{{ file.name }}</td>
             <td id="state_{{ file.id }}">
               {% if 'ok' in file.state %}
-              <span class="status-pill status-pill-ok" data-toggle="tooltip" data-placement="right" title="Success!">
+              <span class="status-pill status-pill-ok" data-bs-toggle="tooltip" data-bs-placement="right" title="Success!">
                 <span class="dot"></span>Done
               </span>
               {% elif 'queued' in file.state or 'new' in file.state %}
-              <span class="status-pill status-pill-pending" data-toggle="tooltip" data-placement="right" title="Waiting to be launch">
+              <span class="status-pill status-pill-pending" data-bs-toggle="tooltip" data-bs-placement="right" title="Waiting to be launch">
                 <span class="dot"></span>Waiting
               </span>
               {% elif "running" in file.state %}
-              <span class="status-pill status-pill-running" data-toggle="tooltip" data-placement="right" title="Your job is running">
+              <span class="status-pill status-pill-running" data-bs-toggle="tooltip" data-bs-placement="right" title="Your job is running">
                 <span class="dot"></span>Running
               </span>
               {% else %}
-              <span class="status-pill status-pill-error" data-toggle="tooltip" data-placement="right" title="Your job fail">
+              <span class="status-pill status-pill-error" data-bs-toggle="tooltip" data-bs-placement="right" title="Your job fail">
                 <span class="dot"></span>Error
               </span>
               {% endif %}
@@ -396,28 +398,28 @@ happens inside a script tag executed asynchronously relative to
             <td id="action_{{ file.id }}" class="actions">
               {% if 'ok' in file.state %}
               {% if file.id in request.session.files %}
-              <a class="icon-btn" title="Remove file from session" data-toggle="tooltip" data-placement="left"
+              <a class="icon-btn" title="Remove file from session" data-bs-toggle="tooltip" data-bs-placement="left"
                  href="{% url 'remove_file_from_session' file.id %}">&#8722;</a>
               {% else %}
-              <a class="icon-btn" title="Add file to session to use it as input of another tool or workflow" data-toggle="tooltip" data-placement="left"
+              <a class="icon-btn" title="Add file to session to use it as input of another tool or workflow" data-bs-toggle="tooltip" data-bs-placement="left"
                  href="{% url 'add_file_to_session' file.id %}">&#43;</a>
               {% endif %}
-              <a class="icon-btn" title="Run parameters" data-toggle="tooltip" data-placement="left"
+              <a class="icon-btn" title="Run parameters" data-bs-toggle="tooltip" data-bs-placement="left"
                  href="{% url 'display_params' file.id %}">&#9881;</a>
-              <a class="icon-btn" title="Show stdout" data-toggle="tooltip" data-placement="left"
+              <a class="icon-btn" title="Show stdout" data-bs-toggle="tooltip" data-bs-placement="left"
                  href="{% url 'galaxy_error_url' file.id %}">
                 <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 6 15 12 9 18"/></svg>
               </a>
-              <a class="icon-btn primary" title="Download the file" data-toggle="tooltip" data-placement="left"
+              <a class="icon-btn primary" title="Download the file" data-bs-toggle="tooltip" data-bs-placement="left"
                  href="{% url 'download_file' file.id %}">&#8681;</a>
-              <a class="icon-btn viewer" title="Display this file in your web browser" data-toggle="tooltip" data-placement="left"
+              <a class="icon-btn viewer" title="Display this file in your web browser" data-bs-toggle="tooltip" data-bs-placement="left"
                  href="{% url 'display_file' file.id %}">
                 <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
                   <path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"/><circle cx="12" cy="12" r="3"/>
                 </svg>
               </a>
               {% if file.extension in "nhx,nwk" %}
-              <a class="icon-btn viewer" title="Open Interactive Tree visualisation" data-toggle="tooltip" data-placement="left"
+              <a class="icon-btn viewer" title="Open Interactive Tree visualisation" data-bs-toggle="tooltip" data-bs-placement="left"
                  href="{% url 'display_tree' file.id %}">
                 <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
                   <line x1="3" y1="12" x2="7" y2="12"/><line x1="7" y1="5" x2="7" y2="19"/>
@@ -428,7 +430,7 @@ happens inside a script tag executed asynchronously relative to
                 </svg>
               </a>
               <a class="icon-btn warn itol-badge" title="Export your newick tree into iTOL, external tree viewer" target="_blank"
-                 data-toggle="tooltip" data-placement="left" href="{% url 'export_to_itol' file.id %}">
+                 data-bs-toggle="tooltip" data-bs-placement="left" href="{% url 'export_to_itol' file.id %}">
                 <svg viewBox="0 0 34 34" width="22" height="22">
                   <circle cx="17" cy="17" r="12" fill="none" stroke="currentColor" stroke-width="1.4"/>
                   <g stroke="currentColor" stroke-width="1.4" stroke-linecap="round">
@@ -441,7 +443,7 @@ happens inside a script tag executed asynchronously relative to
                 </svg>
               </a>
               {% elif file.extension in "fasta,fsa,msa,fna" %}
-              <a class="icon-btn viewer" title="Multiple sequences viewer" data-toggle="tooltip" data-placement="left"
+              <a class="icon-btn viewer" title="Multiple sequences viewer" data-bs-toggle="tooltip" data-bs-placement="left"
                  href="{% url 'display_msa' file.id %}">
                 <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
                   <line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="17" y2="12"/><line x1="3" y1="18" x2="19" y2="18"/>
@@ -455,7 +457,7 @@ happens inside a script tag executed asynchronously relative to
               {% elif 'error' in file.state %}
               <span class="action-slot"></span>
               <span class="action-slot"></span>
-              <a class="icon-btn danger" title="Show messages" data-toggle="tooltip" data-placement="left"
+              <a class="icon-btn danger" title="Show messages" data-bs-toggle="tooltip" data-bs-placement="left"
                  href="{% url 'galaxy_error_url' file.id %}">&#9888;</a>
               <span class="action-slot"></span>
               <span class="action-slot"></span>
@@ -474,7 +476,7 @@ happens inside a script tag executed asynchronously relative to
 <div class="row">
   <div class="col-md-12 text-center">
     <h4>Analysis is being initialized on the Galaxy server, please wait a few seconds</h4>
-    <span class="glyphicon glyphicon-refresh spin" style="font-size:24px"></span>
+    <i class="bi bi-arrow-clockwise spin" style="font-size:24px"></i>
   </div>
 </div>
 {% endif %}

@@ -2,11 +2,11 @@
 
 {% block content %}
     <div class="row">
-        <div class="col-md-offset-1">
+        <div class="offset-md-1 col-md-10">
             <h3>Welcome {{ request.user }}</h3>
             {% if galaxy_server %}
-            <div class="row alert alert-info" role="alert">
-                <span class="glyphicon glyphicon-info-sign"></span>
+            <div class="alert alert-info" role="alert">
+                <i class="bi bi-info-circle-fill"></i>
                 Your job(s) will be executed by <a href="{{ galaxy_server.url }}">{{ galaxy_server.url }}</a>
             </div>
             {% endif %}

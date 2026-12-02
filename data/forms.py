@@ -48,11 +48,11 @@ class UploadForm(forms.Form):
         self.helper.layout = Layout('input_file','pasted_text','blast_run', 'galaxyfile',
                                     FormActions(
                                         Submit('submit', 'Submit'),
-                                        StrictButton( "<span class='glyphicon glyphicon-question-sign'></span> Example",
-                                                      css_class="btn btn-info",
+                                        StrictButton( "<i class='bi bi-question-circle-fill'></i> Example",
+                                                      css_class="btn btn-info text-white",
                                                       onclick="populateExample('"+textarea_id+"', FASTA_AA);"),
-                                        StrictButton("<span class='glyphicon glyphicon-trash'></span>",
-                                                     css_class="btn btn-default",
+                                        StrictButton("<i class='bi bi-trash-fill'></i>",
+                                                     css_class="btn btn-outline-secondary",
                                                      onclick="document.getElementById('"+textarea_id+"').value='';" ),
                                     ))
 

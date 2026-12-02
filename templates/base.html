@@ -4,7 +4,8 @@
   <head>
     {% block meta %} {% endblock %}
 
-    <meta http-equiv="Content-type" content="text/html;charset=UTF-8"/>
+    <meta charset="UTF-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1"/>
     <title>NGPhylogeny.fr{% block title-block %}{% endblock %}</title>
     <script src="{% static 'js/jquery-3.7.1.min.js' %}"></script>
     <!-- Restores jQuery APIs removed in 3.0 (e.g. .size(), still used by
@@ -15,11 +16,10 @@
     <script src="{% static 'js/jquery-migrate-3.6.0.min.js' %}"></script>
     <script src="{% static 'js/ngphylo.js' %}"></script>
 
-    <!-- Bootstrap -->
-    <script src="https://maxcdn.bootstrapcdn.com/bootstrap/3.3.7/js/bootstrap.min.js"></script>
-
-    <!-- Bootstrap Material Design -->
-    <link rel="stylesheet" type="text/css" href="https://maxcdn.bootstrapcdn.com/bootstrap/3.3.7/css/bootstrap.min.css">
+    <!-- Bootstrap 5 (vendored locally) -->
+    <link rel="stylesheet" type="text/css" href="{% static 'vendor/bootstrap-5.3.9/css/bootstrap.min.css' %}"/>
+    <link rel="stylesheet" type="text/css" href="{% static 'vendor/bootstrap-icons-1.13.2/font/bootstrap-icons.min.css' %}"/>
+    <script src="{% static 'vendor/bootstrap-5.3.9/js/bootstrap.bundle.min.js' %}"></script>
 
     <link rel="stylesheet" type="text/css" href="{% static 'css/custom.css' %}"/>
     {% block stylesheet %} {% endblock %}
@@ -37,94 +37,91 @@
     </a>
     <h1><span class="title-cap">NG</span>Phylogeny.fr</h1>
   </header>
-<nav class="navbar-default">
+<nav class="navbar-default bg-light border-bottom">
     <div id="topnavbar" class="container-fluid">
-        <ul class="nav nav-tabs">
+        <ul class="nav nav-tabs border-bottom-0">
             {% block nav-home %}
-                <li><a href="{% url 'home' %}">
-                <span class="glyphicon glyphicon-home"></span> Home</a></li>
-            <li class="dropdown {% block nav-analysis %}{% endblock %}">
-                <a class="dropdown-toggle" href="{% url 'analysis_list' %}">
-                    <span class="glyphicon glyphicon-cog"></span> Phylogeny Analysis
-                    <span class="caret"></span>
+                <li class="nav-item"><a class="nav-link" href="{% url 'home' %}">
+                <i class="bi bi-house-fill"></i> Home</a></li>
+            <li class="nav-item dropdown {% block nav-analysis %}{% endblock %}">
+                <a class="nav-link dropdown-toggle" href="{% url 'analysis_list' %}">
+                    <i class="bi bi-gear-fill"></i> Phylogeny Analysis
                 </a>
                 <ul class="dropdown-menu">
-                    <li><a href="{% url 'workflow_oneclick_list' %}">One click workflows</a></li>
-                    <li><a href="{% url 'workflows_advanced' %}">Advanced workflows</a></li>
-                    <li><a href="{% url 'workflows_alacarte' %}">A la Carte</a></li>
-                    <li><a href="{% url 'blast_form' %}">Blast Analysis</a></li>
+                    <li><a class="dropdown-item" href="{% url 'workflow_oneclick_list' %}">One click workflows</a></li>
+                    <li><a class="dropdown-item" href="{% url 'workflows_advanced' %}">Advanced workflows</a></li>
+                    <li><a class="dropdown-item" href="{% url 'workflows_alacarte' %}">A la Carte</a></li>
+                    <li><a class="dropdown-item" href="{% url 'blast_form' %}">Blast Analysis</a></li>
                 </ul>
             </li>
             {% endblock %}
             {% block nav-tools %}
-                <li>
-                <a href="{% url 'tools' %}"><span class="glyphicon glyphicon-briefcase"></span> Tools</a>
-
+                <li class="nav-item">
+                <a class="nav-link" href="{% url 'tools' %}"><i class="bi bi-briefcase-fill"></i> Tools</a>
             </li>
             {% endblock %}
             {% block nav-workspace %}
-                <li>
-                <a href="{% url 'previous_analyses' %}">
-                    <span class="glyphicon glyphicon-th-list"></span> Workspace
-                    <span class="badge">{{ request.session.histories|length }}</span>
+                <li class="nav-item">
+                <a class="nav-link" href="{% url 'previous_analyses' %}">
+                    <i class="bi bi-list-ul"></i> Workspace
+                    <span class="badge rounded-pill text-bg-secondary">{{ request.session.histories|length }}</span>
                 </a>
-
             </li>
             {% endblock %}
             {% block nav-doc %}
-                <li><a href="{% url 'documentation' %}">
-                <span class="glyphicon glyphicon-book"></span> Documentation</a>
+                <li class="nav-item"><a class="nav-link" href="{% url 'documentation' %}">
+                <i class="bi bi-book-fill"></i> Documentation</a>
             </li>
-            <li class="dropdown {% block nav-about %}{% endblock %}">
-                <a class="dropdown-toggle" data-toggle="dropdown" href="{% url 'about' %}">
-                    <span class="glyphicon glyphicon-question-sign"></span> About
-                    <span class="caret"></span>
+            <li class="nav-item dropdown {% block nav-about %}{% endblock %}">
+                <a class="nav-link dropdown-toggle" data-bs-toggle="dropdown" href="{% url 'about' %}" role="button" aria-expanded="false">
+                    <i class="bi bi-question-circle-fill"></i> About
                 </a>
                 <ul class="dropdown-menu">
-                    <li><a href="{% url 'about' %}">Citations</a></li>
-                    <li><a href="{% url 'feedback' %}">Contact</a></li>
+                    <li><a class="dropdown-item" href="{% url 'about' %}">Citations</a></li>
+                    <li><a class="dropdown-item" href="{% url 'feedback' %}">Contact</a></li>
                 </ul>
             </li>
             {% endblock %}
-            <li class="user navbar-right">
-                {%if user.is_authenticated %}
+            {% if user.is_authenticated %}
+            <li class="nav-item user ms-auto">
+                <a class="nav-link" href="{% url 'account' %}">
+                    <i class="bi bi-person-fill"></i> {{user}}
+                </a>
+            </li>
+            {% if request.user.is_staff %}
+            <li class="nav-item user">
+                <a class="nav-link" href="{% url 'daily_report' %}" title="Daily workflow report">
+                    <i class="bi bi-bar-chart-fill"></i>
+                </a>
+            </li>
+            <li class="nav-item user">
+                <a class="nav-link" href="{% url 'running_jobs' %}" title="Running jobs">
+                    <i class="bi bi-clock"></i>
+                </a>
+            </li>
+            {% endif %}
+            {% if request.user.is_superuser %}
+            <li class="nav-item user">
+                <a class="nav-link" href="{% url 'admin:index' %}" title="Admin">
+                    <i class="bi bi-wrench"></i>
+                </a>
+            </li>
+            {% endif %}
+            <li class="nav-item user">
                 <form method="post" action="{% url 'logout' %}" class="navbar-logout-form">
                     {% csrf_token %}
-                    <button type="submit" class="navbar-logout-btn">
-                        <span class="glyphicon glyphicon-log-out"></span> Logout
+                    <button type="submit" class="nav-link navbar-logout-btn">
+                        <i class="bi bi-box-arrow-right"></i> Logout
                     </button>
                 </form>
             </li>
-            {% if request.user.is_superuser %}
-            <li class="user navbar-right">
-                <a href="{% url 'admin:index' %}">
-                    <span class="glyphicon glyphicon-wrench"></span>
+            {% else %}
+            <li class="nav-item user ms-auto">
+                <a class="nav-link" href="{% url 'login' %}">
+                    <i class="bi bi-box-arrow-in-right"></i> Login
                 </a>
             </li>
             {% endif %}
-            {% if request.user.is_staff %}
-            <li class="user navbar-right">
-                <a href="{% url 'running_jobs' %}" title="Running jobs">
-                    <span class="glyphicon glyphicon-time"></span>
-                </a>
-            </li>
-            <li class="user navbar-right">
-                <a href="{% url 'daily_report' %}" title="Daily workflow report">
-                    <span class="glyphicon glyphicon-stats"></span>
-                </a>
-            </li>
-            {% endif %}
-            <li class="user navbar-right">
-                <a href="{% url 'account' %}">
-                    <span class="glyphicon glyphicon-user"></span> {{user}}
-                </a>
-                {% else %}
-                <a href="{% url 'login' %}">
-                    <span class="glyphicon glyphicon-log-in"></span> Login
-                </a>
-
-                {% endif %}
-            </li>
 
         </ul>
     </div>
@@ -157,11 +154,11 @@
     hidden. Paraphrase instead, as done above.
     {% endcomment %}
     {% if messages %}
-    <div class="messages">
+    <div class="messages mt-2">
         {% for message in messages %}
-        <div class="alert {% if message.tags == 'error' %}alert-danger{% elif message.tags %}alert-{{ message.tags }}{% else %}alert-info{% endif %} alert-dismissable" role="alert">
-            <a href="#" class="close" data-dismiss="alert" aria-label="close">&times;</a>
+        <div class="alert {% if message.tags == 'error' %}alert-danger{% elif message.tags %}alert-{{ message.tags }}{% else %}alert-info{% endif %} alert-dismissible fade show" role="alert">
             {{ message }}
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
         </div>
         {% endfor %}
     </div>
@@ -174,27 +171,26 @@
 {% block xl-content %} {% endblock %}
 </div>
 <footer class="footer container-fluid">
-        <div class="row">
+        <div class="footer-logos">
             <a href="https://www.pasteur.fr">
-                <div><img class="center-block logo_contrib" alt="Institut Pasteur"
-                          src="{% static 'images/logo_institut_pasteur.png' %}"></div>
+                <img class="logo_contrib" alt="Institut Pasteur"
+                     src="{% static 'images/logo_institut_pasteur.png' %}">
             </a>
             <a href="http://www.lirmm.fr">
-                <div><img class="center-block logo_contrib" alt="Lirmm"
-                          src="{% static 'images/logo_lirmm.png' %}"></div>
+                <img class="logo_contrib" alt="Lirmm"
+                     src="{% static 'images/logo_lirmm.png' %}">
             </a>
             <a href="http://www.atgc-montpellier.fr">
-                <div><img class="center-block logo_contrib" alt="LRI"
-                          src="{% static 'images/logo_atgc.png' %}"></div>
+                <img class="logo_contrib" alt="LRI"
+                     src="{% static 'images/logo_atgc.png' %}">
             </a>
             <a href="https://www.lri.fr/">
-                <div><img class="center-block logo_contrib" alt="LRI"
-                          src="{% static 'images/logo_lri.png' %}"></div>
+                <img class="logo_contrib" alt="LRI"
+                     src="{% static 'images/logo_lri.png' %}">
             </a>
-
             <a href="https://www.france-bioinformatique.fr">
-                <div><img class="center-block logo_contrib" alt="IFB"
-                          src="{% static 'images/logo_ifb.png' %}"></div>
+                <img class="logo_contrib" alt="IFB"
+                     src="{% static 'images/logo_ifb.png' %}">
             </a>
         </div>
         <div class="row">
@@ -211,8 +207,8 @@
 <script>
     var str = location.href;
     $("#topnavbar > ul > li > a ").each(function () {
-        console.log(this.href, str);
         if (this.href == str) {
+            $(this).addClass("active");
             $(this).parent().addClass("active");
         }
     });

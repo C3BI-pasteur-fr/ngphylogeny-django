@@ -5,10 +5,12 @@
 <p>This contact form is if you want to report a problem with this website, report a bug, feature request, or
     documentation issue.</p>
 <br>
-<div class="col-md-2"></div>
-<div class="col-md-6">
-    {% load crispy_forms_tags %}
-    {% crispy form %}
+<div class="row">
+    <div class="col-md-2"></div>
+    <div class="col-md-6">
+        {% load crispy_forms_tags %}
+        {% crispy form %}
+    </div>
+    <div class="col-md-2"></div>
 </div>
-<div class="col-md-2"></div>
 {% endblock %}

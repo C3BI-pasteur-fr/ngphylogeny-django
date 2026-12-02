@@ -6,11 +6,12 @@
     <script>
         $(function () {
             $(".workflow_li").on("click", function () {
-                $(".workflow_li").removeClass("active");
+                $(".workflow_li, .workflow_li > a").removeClass("active");
                 $(this).addClass("active");
+                $(this).find('a').addClass("active");
                 $('.miniworkflow').hide();
                 $($(this).find('a').attr('id')).show();
-                $('form').attr('action', $(this).find('a').attr('id').replace("#", ""));
+                $('form:not(.navbar-logout-form)').attr('action', $(this).find('a').attr('id').replace("#", ""));
                 $('#more_info').attr('href', $(this).find('a').attr('id').replace("#", ""));
             });
         });
@@ -23,11 +24,11 @@
                     <h4>Select your workflow</h4>
                     <hr>
                 </div>
-                <ul class="nav nav-pills nav-stacked">
+                <ul class="nav nav-pills flex-column">
                     {% for workflow in workflow_list|dictsort:"rank" %}
-                        <li class="workflow_li {% if forloop.first %}active{% endif %}">
-                            <a id="#{{ workflow.slug }}">
-                                <span class="glyphicon glyphicon-cog"></span>
+                        <li class="nav-item workflow_li {% if forloop.first %}active{% endif %}">
+                            <a class="nav-link {% if forloop.first %}active{% endif %}" id="#{{ workflow.slug }}">
+                                <i class="bi bi-gear-fill"></i>
                                 {{ workflow.name }}
                             </a>
                         </li>

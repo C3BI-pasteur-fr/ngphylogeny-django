@@ -14,21 +14,21 @@
                 changeInput: true,
                 maxSize: {{ max_upload_mb }} // MiB
             });
-            var f = $('form');
+            var f = $('form:not(.navbar-logout-form)');
             f.attr('action', "{{ workflow_list.0.slug }}");
         });
     </script>
 {% endblock %}
 {% block title %}One Click Workflows{% endblock %}
     {% block workflow-form %}
-    <div class="row">
+    <div class="row mt-3">
         <div class="col-md-8">
           <h4>Choose input data</h4>
             {% load crispy_forms_tags %}
-            <div class="panel panel-info">
-                <div class="panel-heading">Input Data (Fasta format with more than 3 sequences)</div>
-                <div class="panel-body">
-                    <div class="form-group">
+            <div class="card border-info">
+                <div class="card-header bg-info-subtle">Input Data (Fasta format with more than 3 sequences)</div>
+                <div class="card-body">
+                    <div class="mb-3">
                         {% crispy form %}
                     </div>
                 </div>

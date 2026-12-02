@@ -15,7 +15,7 @@
 {% endblock %}
 {% block content %}
     <h3 class="text-center">
-        <span class="glyphicon glyphicon-cog"></span>
+        <i class="bi bi-gear-fill"></i>
         {{ workflow.name }}
     </h3>
     <br>
@@ -24,16 +24,16 @@
         <div class="col-md-8">
             <h4>Select an input data file</h4>
             {% load crispy_forms_tags %}
-            <div class="panel panel-info">
-                <div class="panel-heading">Input Data (Fasta format with more than 3 sequences)</div>
-                <div class="panel-body">
-                  <div class="form-group">
+            <div class="card border-info mb-3">
+                <div class="card-header bg-info-subtle">Input Data (Fasta format with more than 3 sequences)</div>
+                <div class="card-body">
+                  <div class="mb-3">
                     {% crispy form %}
                     </div>
                 </div>
             </div>
         </div>
-	<div class="col-md-9"></div>
+	<div class="col-md-2"></div>
     </div>
 
     <div class="row">
@@ -43,24 +43,24 @@
                 {% for nbstep, step in steps.items %}
                     <tr class="d-inline-block text-center">
                         <td class="h2">
-                            <span class="glyphicon glyphicon-arrow-down"> </span>
+                            <i class="bi bi-arrow-down"></i>
                         </td>
                     </tr>
                     <tr>
                         <td>
-                            <div class="panel-group nomargin">
-                                <div class="panel panel-info">
-                                    <div class="panel-heading">{{ step.tool.toolflag_set.first|default_if_none:"" }}</div>
-                                    <div class="panel-body">
-                                        <a data-toggle="collapse" href="#collapse-{{ nbstep }}-{{ workflow.slug }}">
-                                            <span class="glyphicon glyphicon-info-sign"></span></a> {{ step.tool.name }}
+                            <div class="nomargin">
+                                <div class="card border-info mb-2">
+                                    <div class="card-header bg-info-subtle">{{ step.tool.toolflag_set.first|default_if_none:"" }}</div>
+                                    <div class="card-body">
+                                        <a data-bs-toggle="collapse" href="#collapse-{{ nbstep }}-{{ workflow.slug }}">
+                                            <i class="bi bi-info-circle-fill"></i></a> {{ step.tool.name }}
                                     </div>
-                                    <div id="collapse-{{ nbstep }}-{{ workflow.slug }}" class="panel-collapse collapse">
-                                        <div class="panel-footer">
+                                    <div id="collapse-{{ nbstep }}-{{ workflow.slug }}" class="collapse">
+                                        <div class="card-footer">
                                             {{ step.tool.description }}
                                         </div>
                                     </div>
-                                    <div class="panel-footer">
+                                    <div class="card-footer">
                                         {{ step.annotation | safe }}
                                     </div>
                                 </div>
@@ -72,7 +72,7 @@
             </table>
         </div>
         <br>
-        <div class="col-md-9">
+        <div class="col-md-2">
 
         </div>
     </div>

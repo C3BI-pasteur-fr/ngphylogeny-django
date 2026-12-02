@@ -2,43 +2,37 @@
        {% if not forloop.first %}style="display:none;" {% endif %}>
     <tr>
         <td class="d-inline-block">
-            <div class="panel-group">
-                <div class="panel{% if steps_current == '0' %}
-                                            panel-info{% else %} panel-default {% endif %}">
-                    <div class="panel-heading">Input data</div>
-                    <div class="panel-body">
-                        Fasta format
-                    </div>
+            <div class="card {% if steps_current == '0' %}border-info{% endif %}">
+                <div class="card-header {% if steps_current == '0' %}bg-info-subtle{% endif %}">Input data</div>
+                <div class="card-body">
+                    Fasta format
                 </div>
             </div>
         </td>
         <td class="d-inline-block align-middle text-center">
-            <span class="glyphicon glyphicon-arrow-right"></span>
+            <i class="bi bi-arrow-right"></i>
         </td>
         {% for step, tool in workflow.detail %}
             <td class="d-inline-block">
-                <div class="panel-group">
-                    <div class="panel {% if steps_current == forloop.counter|stringformat:'i' %}
-                                            panel-info{% else %} panel-default {% endif %}">
-                        <div class="panel-heading">{{ tool.toolflag_set.first|default_if_none:"" }}</div>
-                        <div class="panel-body">
-                            {{ tool.name }}
-                        </div>
-                        <div class="panel-footer">
-                            <a class="btn-collapse collapsed" data-toggle="collapse"
-                               href="#collapse-{{ step }}-{{ workflow.slug }}">
-                            </a>
-                            <div id="collapse-{{ step }}-{{ workflow.slug }}"
-                                 class="panel-collapse collapse">
-                                <span>{{ tool.description }}</span>
-                            </div>
+                <div class="card {% if steps_current == forloop.counter|stringformat:'i' %}border-info{% endif %}">
+                    <div class="card-header {% if steps_current == forloop.counter|stringformat:'i' %}bg-info-subtle{% endif %}">{{ tool.toolflag_set.first|default_if_none:"" }}</div>
+                    <div class="card-body">
+                        {{ tool.name }}
+                    </div>
+                    <div class="card-footer">
+                        <a class="btn-collapse collapsed" data-bs-toggle="collapse"
+                           href="#collapse-{{ step }}-{{ workflow.slug }}">
+                        </a>
+                        <div id="collapse-{{ step }}-{{ workflow.slug }}"
+                             class="collapse">
+                            <span>{{ tool.description }}</span>
                         </div>
                     </div>
                 </div>
             </td>
             {% if not forloop.last %}
                 <td class="d-inline-block align-middle text-center">
-                    <span class="glyphicon glyphicon-arrow-right"></span>
+                    <i class="bi bi-arrow-right"></i>
                 </td>
             {% endif %}
         {% endfor %}

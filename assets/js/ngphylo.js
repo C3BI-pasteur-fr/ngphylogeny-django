@@ -1,8 +1,8 @@
 function init(){
-    $('.label-F').addClass('label-success');
-    $('.label-P').addClass('label-default');
-    $('.label-R').addClass('label-info');
-    $('.label-E').addClass('label-danger');
+    $('.label-F').addClass('text-bg-success');
+    $('.label-P').addClass('text-bg-secondary');
+    $('.label-R').addClass('text-bg-info');
+    $('.label-E').addClass('text-bg-danger');
 }
 
 $(document).ready(function(){

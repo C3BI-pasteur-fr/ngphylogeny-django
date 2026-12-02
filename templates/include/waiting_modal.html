@@ -1,21 +1,21 @@
-<div id="wait" class="modal fade in" style="" role="dialog">
+<div id="wait" class="modal fade" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog">
         <div class="modal-content">
-            <div class="modal-title">
-                <div class="col-md-offset-1">
-                    <h3>Please wait <span class="h2 loader-dot">.</span><span class="h2 loader-dot">.</span><span
-                            class="h2 loader-dot">.</span></h3>
-                </div>
+            <div class="modal-header">
+                <h3 class="modal-title">Please wait <span class="h2 loader-dot">.</span><span class="h2 loader-dot">.</span><span
+                        class="h2 loader-dot">.</span></h3>
             </div>
 
-            <div class="modal-footer">
-                <div class="col-md-offset-1 col-md-3">
-                    <div class="loader"></div>
-                </div>
+            <div class="modal-body">
+                <div class="row align-items-center">
+                    <div class="col-md-4 d-flex justify-content-center">
+                        <div class="loader"></div>
+                    </div>
 
-                <div class="col-md-8">
-                    <h4>Your request has been submitted</h4>
-                    <h4>You will be redirected in a few moment</h4>
+                    <div class="col-md-8">
+                        <h4>Your request has been submitted</h4>
+                        <h4>You will be redirected in a few moment</h4>
+                    </div>
                 </div>
             </div>
 
@@ -24,6 +24,9 @@
 </div>
 <script>
     $('form').submit(function (event) {
-        $('#wait').modal('show');
+        if (this.classList && this.classList.contains('navbar-logout-form')) {
+            return;
+        }
+        bootstrap.Modal.getOrCreateInstance(document.getElementById('wait')).show();
     });
 </script>

@@ -2,8 +2,8 @@
 {% load static %}
 {% block title %}History
 {% if object.workflow %}
-<a href="{% url 'workflow_rerun' object.workflow.id_galaxy %}" class="btn btn-warning" tooltip="Reuse workflow skeleton">
-  <span class="glyphicon glyphicon-repeat"></span>Reuse
+<a href="{% url 'workflow_rerun' object.workflow.id_galaxy %}" class="btn btn-warning" title="Reuse workflow skeleton">
+  <i class="bi bi-arrow-repeat"></i> Reuse
 </a>
 
 {% endif %}

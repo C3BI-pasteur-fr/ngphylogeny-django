@@ -3,56 +3,57 @@
 {% load static %}
 {% block stylesheet %}
 {% include "include/upload_size_check.html" %}
-<link href="https://gitcdn.github.io/bootstrap-toggle/2.2.2/css/bootstrap-toggle.min.css" rel="stylesheet">
 <link rel="stylesheet" type="text/css" href="{% static 'css/biblio.css' %}"/>
-<script src="https://gitcdn.github.io/bootstrap-toggle/2.2.2/js/bootstrap-toggle.min.js"></script>
     <script>
         function test_data_case(test_param, data_case) {
-            if ($(data_case).attr('data-case') === test_param.val()) {
+            var currentVal;
+            if (test_param.is(':checkbox')) {
+                currentVal = test_param.is(':checked') ? 'true' : 'false';
+            } else if (test_param.length > 1) {
+                currentVal = test_param.filter(':checked').val();
+            } else {
+                currentVal = test_param.val();
+            }
+            if ($(data_case).attr('data-case') === currentVal) {
                 $(data_case).show();
             } else {
                 $(data_case).hide();
             }
         }
 
-        function toggle_condition(test_field, toggle_elt) {
-            test_data_case(test_field, toggle_elt);
-        }
-
         function jq_conv_id(myid) {
             return myid.replace(/(:|\.|\[|\]|\||\,)/g, "\\$1");
         }
-
-
     </script>
 <script type="text/javascript">
         function init_input_file() {
 
-            //var fileInput = $(':file').first();
             $(':file').each(function(){
             var fileInput = $(this);
-            var parentFileDiv = fileInput.parent().parent();
+            var parentFileDiv = fileInput.closest('[id^="div_id_"]');
+            if (!parentFileDiv.length) {
+                parentFileDiv = fileInput.parent();
+            }
             var ext = fileInput.data('ext');
             var input_name = fileInput.data('name');
-	    var compatible_inputs = fileInput.data('compatible-inputs')
+            var compatible_inputs = fileInput.data('compatible-inputs');
             // read input file
-            parentFileDiv.append("<textarea id='filecontent_" + fileInput.attr('name') + "'"
-                                 + "class='textarea form-control' rows='10' cols='40' name='"
-                                 + fileInput.attr('name') + "'  ></textarea>"
+            parentFileDiv.append("<textarea id='filecontent_" + fileInput.attr('name') + "' "
+                                 + "class='textarea form-control mt-2' rows='10' cols='40' name='"
+                                 + fileInput.attr('name') + "'></textarea>"
                                  );
-	    // We propose to use a galaxy file (stored in the session)
-	    // as input of the tool
-	    if(compatible_inputs.length > 0){
-                var selectField = "<select id=galaxyfile_" + fileInput.attr('name')+" name=galaxyfile_" + fileInput.attr('name')+">";
-                selectField += "<option value=none>--</option>";    
+            // We propose to use a galaxy file (stored in the session)
+            // as input of the tool
+            if(compatible_inputs && compatible_inputs.length > 0){
+                var selectField = "<select class='form-select mt-2' id='galaxyfile_" + fileInput.attr('name')+"' name='galaxyfile_" + fileInput.attr('name')+"'>";
+                selectField += "<option value='none'>--</option>";
                 for(var i in compatible_inputs){
-	           selectField += "<option value="+compatible_inputs[i].id+">"+compatible_inputs[i].name+"</option>";
-	        }
+                   selectField += "<option value='"+compatible_inputs[i].id+"'>"+compatible_inputs[i].name+"</option>";
+                }
                 selectField += "</select>";
-	        parentFileDiv.append(selectField);
-	    }
+                parentFileDiv.append(selectField);
+            }
 
-            //fileInput.attr('required', false);
             //read file
             fileInput.change(function (evt) {
                 parentFileDiv.find('textarea').val("");
@@ -61,7 +62,7 @@
                 fileInput.val('');
             });
 
-            parentFileDiv.append("<button id='cleanTextarea"+ fileInput.attr('name')+"' type='button' class='btn btn-default'><span class='glyphicon glyphicon-trash'></span></button>");
+            parentFileDiv.append("<button id='cleanTextarea"+ fileInput.attr('name')+"' type='button' class='btn btn-outline-secondary mt-2 me-1'><i class='bi bi-trash-fill'></i></button>");
             $("#cleanTextarea"+fileInput.attr('name')).click(this, function () {
                 parentFileDiv.find('textarea').val("");
                 fileInput.val('');
@@ -79,7 +80,7 @@
                 function (response) {
                     if ($.trim(response)){
                     parentFileDiv.find('textarea').data('example', response);
-                    parentFileDiv.append("<button id='getExample"+ fileInput.attr('name')+"' type='button' class='btn btn btn-info'><span class='glyphicon glyphicon-question-sign'> </span> Example</button>");
+                    parentFileDiv.append("<button id='getExample"+ fileInput.attr('name')+"' type='button' class='btn btn-info text-white mt-2'><i class='bi bi-question-circle-fill'></i> Example</button>");
 
                     $('#getExample'+ fileInput.attr('name')).click(function () {
 
@@ -95,64 +96,36 @@
         $(document).ready(function () {
             //init input file
             init_input_file();
-            //put label on the top of checkbox//
-            $('[data-toggle="toggle"]').each(function (index, elt) {
-                if (this.id) {
-                    $(this).parent().prepend("<input type='hidden' value='false' name='"+ $(this).attr('name')+"'/>");
-                    var checkbox_label = $('label[for="' + this.id + '"]>div');
-                    var parent = checkbox_label.parent();
-                    parent.after(checkbox_label).addClass('control-label');
-                    parent.parent().removeClass("checkbox").before(parent);
+            // Style boolean fields as native Bootstrap 5 switches and include
+            // a hidden 'false' fallback so unchecked switches submit 'false'.
+            $('[data-bs-switch="true"]').each(function () {
+                $(this).closest('.form-check').addClass('form-switch');
+                if (this.name) {
+                    $(this).before("<input type='hidden' value='false' name='" + $(this).attr('name') + "'/>");
                 }
             });
 
             //hide or show conditionals fields
             $('[data-test]').each(function (index, elt) {
-                // search related test_param
+                // search related test_param (excluding hidden boolean fallbacks)
                 var m_id = $(elt).attr("data-test");
-                var test_param = $('input[name="' + jq_conv_id(m_id) + '"], ' +
+                var test_param = $('input[name="' + jq_conv_id(m_id) + '"]:not([type="hidden"]), ' +
                     'select[name="' + jq_conv_id(m_id) + '"]'
                 );
 
-                // if radiobox
-                if (test_param.length > 1) {
-                    test_data_case(test_param.filter(':checked'), $(elt));
-                }
-                else if (test_param.length === 1) {
-
-                    // if checkbox
-                    if (test_param.attr("data-toggle")) {
-                        toggle_condition(test_param, $(elt));
-                    } else {
-                        // if selectbox
-                        test_data_case(test_param, $(elt));
-                    }
-                }
-
+                test_data_case(test_param, $(elt));
                 test_param.change(function () {
-                    // if radiobox
-                    if (test_param.length > 1) {
-                        test_data_case(test_param.filter(':checked'), $(elt));
-                    }
-                    else if (test_param.length === 1) {
-                        // if checkbox
-                        if (test_param.attr("data-toggle")) {
-                            toggle_condition(test_param, $(elt));
-                        } else {
-                            // if selectbox
-                            test_data_case(test_param, $(elt));
-                        }
-                    }
+                    test_data_case(test_param, $(elt));
                 });
             });
 
         });
     </script>
 {% endblock %}
-{% block title %}{{ tool.name }} <span class="badge">{{ tool.version }}</span></h3>{% endblock %}
+{% block title %}{{ tool.name }} <span class="badge text-bg-secondary">{{ tool.version }}</span>{% endblock %}
 {% block content %}
     <div class="row">
-        <div class="col-md-6 col-md-offset-2">
+        <div class="col-md-6 offset-md-2">
             {%  if message %}
             <div id="error-message">{{ message }}</div>
             {%  endif %}
@@ -162,13 +135,13 @@
                     {% crispy toolform %}
                 </fieldset>
                 <hr>
-                <input name="submit" value="Submit" class="btn btn-primary pull-right" id="submit" type="submit">
+                <input name="submit" value="Submit" class="btn btn-primary float-end" id="submit" type="submit">
             </form>
 	    </div>
         </div>
     </div>
-    <div class="row">
-      <div class="col-md-6 col-md-offset-2">
+    <div class="row mt-4">
+      <div class="col-md-6 offset-md-2">
 	<h3> References to cite</h3>
 	<article id="publications" class="list">
 	  <ul id="pub-container" class="pubs">

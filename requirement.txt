@@ -3,7 +3,7 @@ django-formtools==2.7
 django-crispy-forms==2.7
 # Split out from django-crispy-forms in 2.0; required for
 # CRISPY_TEMPLATE_PACK = "bootstrap3" (settings/base.py).
-crispy-bootstrap3==2024.1
+crispy-bootstrap5==2026.9
 bioblend==1.9.0
 markdown2==2.5.6
 numpy==2.5.5

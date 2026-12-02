@@ -2,11 +2,11 @@
 {% load static %}
 {% block title %}Previous analyses{% endblock %}
 {% block content %}
-<div class="col-md-offset-1">
+<div class="offset-md-1">
   {% if permalink_url %}
-  <div class="panel panel-info">
-    <div class="panel-heading">Permalink to this list</div>
-    <div class="panel-body">
+  <div class="card border-info mb-3">
+    <div class="card-header bg-info-subtle">Permalink to this list</div>
+    <div class="card-body">
       <p class="text-muted">
         Bookmark or share this link to get back to this exact list of
         analyses later, even from a different browser or device.
@@ -15,12 +15,10 @@
         <input id="permalink-url" type="text" class="form-control"
                value="{{ permalink_url }}" readonly
                onclick="this.select();">
-        <span class="input-group-btn">
-          <button class="btn btn-default" type="button"
-                  onclick="copyPermalink()">
-            <span class="glyphicon glyphicon-copy"></span> Copy
-          </button>
-        </span>
+        <button class="btn btn-outline-secondary" type="button"
+                onclick="copyPermalink()">
+          <i class="bi bi-clipboard"></i> Copy
+        </button>
       </div>
     </div>
   </div>

@@ -123,13 +123,14 @@ class ToolForm(forms.Form):
         elif fieldtype == "boolean":
             default = attrfield.get("value", "false")
             checkattr = {
-                'data-toggle': "toggle",
+                'role': 'switch',
+                'data-bs-switch': 'true',
                 'data-on': 'true',
                 'data-off': 'false',
-                'value' : 'true',
+                'value': 'true',
             }
             if default == "true":
-                checkattr['checked']=True
+                checkattr['checked'] = True
             self.fields[field_id] = forms.BooleanField(widget=forms.CheckboxInput(
                 attrs=checkattr),
                 **map_galaxy_tool_input(attrfield))
@@ -191,7 +192,7 @@ class ToolForm(forms.Form):
 
                                 nested_field.append(Div(data_test=data_test,
                                                         data_case=case_value,
-                                                        css_class="well",
+                                                        css_class="card card-body bg-light mb-3",
                                                         *self.parse_galaxy_input_tool(
                                                             case_inputs, cond_name)))
 

@@ -15,14 +15,14 @@
         {% endif %}
     </table>
     {% if wizard.steps.prev %}
-        <button class="btn" name="wizard_goto_step" type="submit"
+        <button class="btn btn-outline-secondary" name="wizard_goto_step" type="submit"
                 value="{{ wizard.steps.first }}">{% trans "First step" %}</button>
-        <button class="btn" name="wizard_goto_step" type="submit"
-                value="{{ wizard.steps.prev }}"><span
-                class="glyphicon glyphicon-chevron-left"></span>{% trans "Prev step" %}</button>
+        <button class="btn btn-outline-secondary" name="wizard_goto_step" type="submit"
+                value="{{ wizard.steps.prev }}"><i
+                class="bi bi-chevron-left"></i>{% trans "Prev step" %}</button>
     {% endif %}
     <button id='lastnext' class="btn btn-success" name="wizard_goto_step" type="submit"
-            value="submit"><span class="glyphicon glyphicon-chevron-right"></span>{% trans "Next step" %}</button>
+            value="submit"><i class="bi bi-chevron-right"></i>{% trans "Next step" %}</button>
 
 </form>
 

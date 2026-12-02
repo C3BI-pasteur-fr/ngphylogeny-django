@@ -5,7 +5,7 @@
     <link rel="stylesheet" type="text/css" href="{% static 'css/error.css' %}"/>
 {% endblock %}
 {% block jumbotron %}
-    <div class="jumbotron text-center">
+    <div class="p-5 mb-4 bg-light rounded-3 text-center">
         <div class="error-page-wrapper background">
             <div class="content-container">
                 {% block code-error %}
@@ -16,12 +16,12 @@
                 {% endblock %}
                 {% block redirect-error %}
                     <div class="buttons-container">
-                        <a class="btn" href="{% url 'home' %}">
-                            <span class="glyphicon glyphicon-home"></span>
+                        <a class="btn btn-outline-secondary" href="{% url 'home' %}">
+                            <i class="bi bi-house-fill"></i>
                             Go to homepage
                         </a>
-                        <a class="btn" href="{% url 'feedback' %}">
-                            <span class="glyphicon glyphicon-warning-sign"></span>
+                        <a class="btn btn-outline-secondary" href="{% url 'feedback' %}">
+                            <i class="bi bi-exclamation-triangle-fill"></i>
                             Report a problem
                         </a>
                     </div>

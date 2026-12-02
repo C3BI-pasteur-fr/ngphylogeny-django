@@ -4,17 +4,17 @@
   <head>
     {% block meta %} {% endblock %}
 
-    <meta http-equiv="Content-type" content="text/html;charset=UTF-8"/>
+    <meta charset="UTF-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1"/>
     <title>NGPhylogeny.fr{% block title-block %}{% endblock %}</title>
     <script src="{% static 'js/jquery-3.7.1.min.js' %}"></script>
     <script src="{% static 'js/jquery-migrate-3.6.0.min.js' %}"></script>
     <script src="{% static 'js/ngphylo.js' %}"></script>
 
-    <!-- Bootstrap -->
-    <script src="https://maxcdn.bootstrapcdn.com/bootstrap/3.3.7/js/bootstrap.min.js"></script>
-
-    <!-- Bootstrap Material Design -->
-    <link rel="stylesheet" type="text/css" href="https://maxcdn.bootstrapcdn.com/bootstrap/3.3.7/css/bootstrap.min.css">
+    <!-- Bootstrap 5 (vendored locally) -->
+    <link rel="stylesheet" type="text/css" href="{% static 'vendor/bootstrap-5.3.9/css/bootstrap.min.css' %}"/>
+    <link rel="stylesheet" type="text/css" href="{% static 'vendor/bootstrap-icons-1.13.2/font/bootstrap-icons.min.css' %}"/>
+    <script src="{% static 'vendor/bootstrap-5.3.9/js/bootstrap.bundle.min.js' %}"></script>
     <link rel="stylesheet" type="text/css" href="{% static 'css/home.css' %}"/>
     <link rel="stylesheet" type="text/css" href="{% static 'css/custom.css' %}"/>
 </head>
@@ -43,27 +43,26 @@
     </div>
 
   <footer class="footer container-fluid">
-        <div class="row">
+        <div class="footer-logos">
             <a href="https://www.pasteur.fr">
-                <div><img class="center-block logo_contrib" alt="Institut Pasteur"
-                          src="{% static 'images/logo_institut_pasteur.png' %}"></div>
+                <img class="logo_contrib" alt="Institut Pasteur"
+                     src="{% static 'images/logo_institut_pasteur.png' %}">
             </a>
             <a href="http://www.lirmm.fr">
-                <div><img class="center-block logo_contrib" alt="Lirmm"
-                          src="{% static 'images/logo_lirmm.png' %}"></div>
+                <img class="logo_contrib" alt="Lirmm"
+                     src="{% static 'images/logo_lirmm.png' %}">
             </a>
             <a href="http://www.atgc-montpellier.fr">
-                <div><img class="center-block logo_contrib" alt="LRI"
-                          src="{% static 'images/logo_atgc.png' %}"></div>
+                <img class="logo_contrib" alt="LRI"
+                     src="{% static 'images/logo_atgc.png' %}">
             </a>
             <a href="https://www.lri.fr/">
-                <div><img class="center-block logo_contrib" alt="LRI"
-                          src="{% static 'images/logo_lri.png' %}"></div>
+                <img class="logo_contrib" alt="LRI"
+                     src="{% static 'images/logo_lri.png' %}">
             </a>
-
             <a href="https://www.france-bioinformatique.fr">
-                <div><img class="center-block logo_contrib" alt="IFB"
-                          src="{% static 'images/logo_ifb.png' %}"></div>
+                <img class="logo_contrib" alt="IFB"
+                     src="{% static 'images/logo_ifb.png' %}">
             </a>
         </div>
 

@@ -66,7 +66,8 @@
     content: '\02795';
 }
 
-.affix {
+.sticky-tool-nav {
+    position: sticky;
     top: 20px;
-    z-index: 9999 !important;
+    z-index: 1020;
 }

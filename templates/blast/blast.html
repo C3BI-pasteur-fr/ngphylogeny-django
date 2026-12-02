@@ -114,8 +114,7 @@
 <form action="{% url 'blast_form' %}" method="post">
     {% csrf_token %}
     {% crispy form %}
-    <button type="button" class="btn btn-info btn-sm" id="example"><span class='glyphicon glyphicon-question-sign'></span> Example</button>    
-    <!-- <input name="submit" value="Submit" class="btn btn-primary pull-left" id="submit" type="submit"><br/> -->
+    <button type="button" class="btn btn-info text-white btn-sm mt-2" id="example"><i class="bi bi-question-circle-fill"></i> Example</button>
 </form>
 </div>
 
@@ -136,7 +135,7 @@
   <tbody>
   {% for blastrun in blast_runs %}
     <tr>
-      <td><span class="label label-{{blastrun.status}}">{{ blastrun.status_str }}</span></td>
+      <td><span class="badge label-{{blastrun.status}}">{{ blastrun.status_str }}</span></td>
       <td>{{ blastrun.query_id }}</td>
       <td><a href="{% url 'blast_view' blastrun.id %}">{{ blastrun.date|date:"Y/m/d h:i" }}</a></td>
       <td>{{blastrun.server}}</td>
@@ -144,7 +143,7 @@
       <td>{{ blastrun.blastprog }}</td>
       <td>{{ blastrun.evalue }}</td>
       <td>{{ blastrun.maxseqs }}</td>
-      <td><a href="{% url 'blast_delete' blastrun.id %}" class="btn btn-danger btn-xs"><span class="glyphicon glyphicon-remove"></span>delete</a></td>
+      <td><a href="{% url 'blast_delete' blastrun.id %}" class="btn btn-danger btn-sm"><i class="bi bi-x-lg"></i> delete</a></td>
     </tr>
   {% endfor %}
   </tbody>

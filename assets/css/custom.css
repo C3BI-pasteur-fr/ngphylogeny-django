@@ -78,7 +78,23 @@ input.form-control{
 }
 
 .container {
-    width:100%;
+    width: 100%;
+    max-width: 100%;
+}
+
+a {
+    text-decoration: none;
+}
+
+a:hover {
+    text-decoration: underline;
+}
+
+a.btn:hover,
+a.nav-link:hover,
+a.dropdown-item:hover,
+a.page-link:hover {
+    text-decoration: none;
 }
 
 .badge{
@@ -86,9 +102,6 @@ input.form-control{
 }
 
 .title-bg {
-    #background-color: rgb(0, 0, 0);
-    #background-color: rgba(0, 0, 0, 0.6);
-    //padding: 0px;
 }
 
 .title-cap {
@@ -99,8 +112,10 @@ input.form-control{
 }
 
 .title-page:before {
-    font-family: 'Glyphicons Halflings';
-    content: "\e080";
+    font-family: 'bootstrap-icons';
+    content: "\f285";
+    margin-right: 4px;
+    font-size: 0.85em;
 }
 
 .title-page {
@@ -119,29 +134,13 @@ nav.navbar-default {
 }
 
 /* Django 5.0+ removed GET logout on LogoutView; style the POST form button
-   identically to Bootstrap 3's .nav-tabs > li > a links. */
+   identically to Bootstrap 5's .nav-tabs .nav-link links. */
 .navbar-logout-form {
     margin: 0;
 }
 
 .navbar-logout-btn {
-    display: block;
-    padding: 10px 15px;
-    margin-right: 2px;
-    line-height: 1.42857143;
-    border: 1px solid transparent;
-    border-radius: 4px 4px 0 0;
-    background: transparent;
-    color: #337ab7;
     cursor: pointer;
-}
-
-.navbar-logout-btn:hover,
-.navbar-logout-btn:focus {
-    background-color: #eee;
-    border-color: #eee #eee #ddd;
-    color: #23527c;
-    text-decoration: none;
 }
 
 .dropdown-menu {
@@ -211,7 +210,8 @@ header.pagehead h1 {
 
 .sidenav {
     background-color: #f6f6f6;
-    margin-right: 15px;
+    padding-top: 10px;
+    padding-bottom: 10px;
 }
 
 .table tbody tr td {
@@ -230,22 +230,24 @@ header.pagehead h1 {
 .workflow_li{
     cursor:pointer;
 }
-.miniworkflow .panel {
+.miniworkflow .card {
     top: 0;
     width: 120px;
 }
 
-.miniworkflow .glyphicon-arrow-right {
+.miniworkflow .bi-arrow-right {
     font-size: 20px;
     color: #446cb3;
     padding: 2px;
 }
 
-a:active > .glyphicon-refresh {
+a:active > .bi-arrow-clockwise {
+    display: inline-block;
     animation: spin 0.5s;
 }
 
-.glyphicon-refresh.spin {
+.bi-arrow-clockwise.spin {
+    display: inline-block;
     animation: spin 1s infinite linear;
 }
 
@@ -263,13 +265,21 @@ footer {
     bottom: 0;
 }
 
+.footer-logos {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-around;
+    align-items: center;
+    gap: 16px;
+    padding: 12px 0;
+}
+
 .logo_contrib {
     max-width: 100%;
     max-height: 30px;
     height: auto;
     width: auto;
-    margin: 3.5%;
-    float: left;
+    display: block;
 }
 
 textarea {
@@ -317,12 +327,12 @@ div[id*='wk-display']:before {
     margin-left: -15px;
 }
 
-table .panel-body {
+table .card-body {
     padding: 5px;
     text-align: center;
 }
 
-table .panel-heading {
+table .card-header {
     padding: 5px 15px;
     text-align: center;
 }

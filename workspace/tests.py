@@ -2031,8 +2031,9 @@ class TreePreviewTest(TestCase):
                 reverse('history_detail', kwargs={'history_id': 'hist1'}))
         self.assertEqual(response.status_code, 200)
         html = response.content.decode()
-        self.assertIn('id="tree-preview-wrapper" class="panel panel-default sr-only"', html)
-        self.assertNotIn('<div id="tree-preview-wrapper" class="panel panel-default" style="display:none;">', html)
+        self.assertIn('id="tree-preview-wrapper" class="card mb-3 visually-hidden"', html)
+        self.assertIn("removeClass('visually-hidden')", html)
+        self.assertNotIn('<div id="tree-preview-wrapper" class="card mb-3" style="display:none;">', html)
 
 
 class WorkspacePermalinkTest(TestCase):

@@ -12,7 +12,7 @@
             </tr>
             </thead>
             {% for file in history_content|dictsortreversed:"hid" %}
-                <tr {% if not file.visible %}class='hidden' {% endif %}>
+                <tr {% if not file.visible %}class='d-none' {% endif %}>
                     <td id="{{ file.id }}"></td>
                     <td>{{ file.hid }}.</td>
                     <td>{{ file.name }}</td>
@@ -22,29 +22,29 @@
                     <td id="action_{{ file.id }}">
                         {% if 'ok' in file.state %}
 
-                            <a class="btn btn-default" title="Dowload the file"
+                            <a class="btn btn-outline-secondary btn-sm" title="Download the file"
                                href="{% url 'download_file' file.id %}">download
                             </a>
-                            <a class="btn btn-default" title="Display the content file"
+                            <a class="btn btn-outline-secondary btn-sm" title="Display the content file"
                                href="{% url 'display_file' file.id %}">
                                 display</a>
                             {% if file.extension in "nhx,nwk" %}
-                                <a class="btn btn-success" title="Interactive Tree visualisation"
+                                <a class="btn btn-success btn-sm" title="Interactive Tree visualisation"
                                    href="{% url 'display_tree' file.id %}">
-                            <span class="glyphicon text-success" aria-hidden="true"><img
+                            <span class="text-success" aria-hidden="true"><img
                                     src="{% static 'images/ptree.svg' %}"> </span>
                                     Interactive tree
                                 </a>
-                                <a class="btn btn-warning" title="Export tree to iTOL: Interactive Tree Of Life"
-                                   href="{% url 'export_to_itol' file.id %}"><span class="glyphicon glyphicon-export"
-                                                                                   aria-hidden="true"> </span>
+                                <a class="btn btn-warning btn-sm" title="Export tree to iTOL: Interactive Tree Of Life"
+                                   href="{% url 'export_to_itol' file.id %}"><i class="bi bi-box-arrow-up-right"
+                                                                                   aria-hidden="true"></i>
                                     Export to iTol
                                 </a>
                             {% endif %}
                         {% elif 'error' in file.state %}
-                            <a class="btn btn-default" title="shows error"
+                            <a class="btn btn-outline-secondary btn-sm" title="shows error"
                                href="{% url 'galaxy_error_url' file.id %}">
-                                <span class="glyphicon glyphicon-exclamation-sign text-danger"></span>
+                                <i class="bi bi-exclamation-circle-fill text-danger"></i>
                             </a>
                         {% endif %}
                     </td>

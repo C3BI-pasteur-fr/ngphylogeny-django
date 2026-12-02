@@ -48,8 +48,8 @@ INTERNAL_IPS = ["127.0.0.1", ]
 # so this is safe to leave on for deployments with no proxy in front too.
 SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
 
-CRISPY_ALLOWED_TEMPLATE_PACKS = "bootstrap3"
-CRISPY_TEMPLATE_PACK = "bootstrap3"
+CRISPY_ALLOWED_TEMPLATE_PACKS = "bootstrap5"
+CRISPY_TEMPLATE_PACK = "bootstrap5"
 TESTDATA_DIR = os.path.join(BASE_DIR, 'testdata')
 # Preserves pre-3.2 behavior (AutoField) instead of opting into the new
 # Django 3.2 default (BigAutoField), which would alter existing PK columns.
@@ -65,7 +65,7 @@ INSTALLED_APPS = [
     'django.contrib.staticfiles',
     'formtools',
     'crispy_forms',
-    'crispy_bootstrap3',
+    'crispy_bootstrap5',
     'account.apps.AccountConfig',
     'galaxy.apps.GalaxyConfig',
     'data.apps.DataConfig',
@@ -166,12 +166,10 @@ USE_TZ = True
 # https://docs.djangoproject.com/en/1.11/howto/static-files/
 STATIC_ROOT = os.path.join(BASE_DIR, 'static')
 STATIC_URL = '/static/'
-# Not CompressedManifestStaticFilesStorage: collectstatic fails hard on it
-# because css/bootstrap.css references fonts/glyphicons-halflings-regular.eot,
-# which was never actually included in this repo's assets - a pre-existing
-# gap, not something introduced here. CompressedStaticFilesStorage still
-# gzips and whitenoise-serves everything, it just doesn't hash-bust or
-# validate CSS asset references.
+# WhiteNoise gzips and serves collected static files directly from
+# STATIC_ROOT. CompressedStaticFilesStorage (not Manifest) keeps dynamic
+# static asset lookups from vendored plugins (jquery.filer, phylotree)
+# working without requiring hashed manifest entries.
 STORAGES = {
     'default': {
         'BACKEND': 'django.core.files.storage.FileSystemStorage',

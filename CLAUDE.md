@@ -184,12 +184,13 @@ against.
 ### Dependency notes
 
 - **Upgraded to Python 3.13 / Django 6.1.3 / Biopython 1.88 / `bibtexparser`
-  2.1.0 / `django-crispy-forms` 2.7 + `crispy-bootstrap3` 2024.1 /
-  `bioblend` 1.9.0 / `celery[redis]` 5.7.0** on 2026-12-02 (see section at
-  the end of this file). The old `biopython==1.70` / `Bio.Alphabet` /
-  Python 3.8 ceiling is gone.
-- `django-crispy-forms>=2.0` split Bootstrap 3 templates into the separate
-  `crispy-bootstrap3` package (`INSTALLED_APPS` + `CRISPY_ALLOWED_TEMPLATE_PACKS`).
+  2.1.0 / `django-crispy-forms` 2.7 + `crispy-bootstrap5` 2026.9 /
+  `bioblend` 1.9.0 / `celery[redis]` 5.7.0** and **Bootstrap 5.3.9 +
+  Bootstrap Icons 1.13.2** on 2026-12-02 (see sections at the end of this
+  file). The old `biopython==1.70` / `Bio.Alphabet` / Python 3.8 ceiling
+  and all Bootstrap 3 / third-party JS/CSS CDNs are gone.
+- `django-crispy-forms>=2.0` uses the separate `crispy-bootstrap5`
+  package (`INSTALLED_APPS` + `CRISPY_ALLOWED_TEMPLATE_PACKS = "bootstrap5"`).
 - `uwsgi==2.0.31` needs `setuptools` installed before `pip install -r
   requirement.txt` when building its sdist on Python 3.12+.
 
@@ -5122,3 +5123,47 @@ on `ngphylogenyfr-dev` and verified `ngphylogenyfr-prod` already had
 `public` tables between `dev` and `prod`. Note: Django 6.1 emits
 `RemovedInDjango2028Warning` for `EMAIL_HOST*` settings (migrate to
 `MAILERS` before Django 2028).
+
+### Bootstrap 5.3.9 + frontend modernization (2026-12-02)
+
+Replaced EOL Bootstrap 3.3.7 (`maxcdn.bootstrapcdn.com`) and all remaining
+third-party script/CSS CDN dependencies with locally vendored libraries
+under `assets/vendor/` (each verified byte-identical across jsDelivr and
+unpkg, served by WhiteNoise):
+- **Bootstrap `5.3.9`** (`bootstrap.min.css`, `bootstrap.bundle.min.js`) +
+  **Bootstrap Icons `1.13.2`** (`bootstrap-icons.min.css` + woff/woff2) +
+  **`crispy-bootstrap5==2026.9`** (replacing `crispy-bootstrap3==2024.1`).
+- **DataTables `3.1.6`** + `datatables.net-bs5` (replacing 2017 `1.10.16`
+  BS3 CDN links on `history_contents_provenance_ajax.html`,
+  `display_params.html`, `display_galaxyerror.html`).
+- **`underscore 1.13.8`** (fixes CVE-2021-23358) + **`lodash 4.18.1`**
+  vendored locally for `phylotree-2.6.0`'s `underscore-lodash-shim.js`.
+- **Removed legacy plugins/files**:
+  - Replaced `bootstrap-toggle 2.2.2` (`gitcdn.github.io`) in
+    `tools/forms.py`, `templates/tools/tool_form.html`, and
+    `templates/workflows/workflows_adv_singlepage_form.html` with native
+    Bootstrap 5 `.form-check.form-switch` toggles (retaining hidden `false`
+    fallbacks and `[data-test]` conditional visibility).
+  - Migrated `templates/blast/result.html` (the last consumer of
+    `phylotree.js-0.1.9` + `d3.v3` + unused `highlight.js 9.12.0`) to
+    `phylotree-2.6.0` and deleted `assets/phylotree.js-0.1.9/`.
+  - Deleted unused 7k-line `assets/css/bootstrap.css` (Bootswatch 3.3.7).
+- **Template & CSS migration highlights**:
+  - Updated ~33 templates + `assets/css/{custom,workflows_form}.css` +
+    `assets/js/ngphylo.js` + `data/forms.py` from BS3 classes/attributes
+    (`panel-*`, `glyphicon-*`, `col-md-offset-*`, `btn-default`/`btn-xs`,
+    `data-toggle`/`data-dismiss`/`data-placement`, `label-*`, `hidden`,
+    `sr-only`, `pull-*`, `input-group-addon`/`btn`, `.affix()`) to BS5
+    equivalents (`card`, `bi bi-*`, `offset-md-*`, `btn-outline-secondary`,
+    `data-bs-*`, `badge text-bg-*`, `d-none`, `visually-hidden`, `float-*`,
+    `input-group-text`, CSS `position: sticky`).
+  - Converted `base.html`/`maintenance.html` footer logos to flexbox
+    (`.footer-logos`), fixed `$('form:not(.navbar-logout-form)')` in
+    `waiting_modal.html`/`workflows_list.html`/`workflows_oneclick_list.html`
+    so the navbar POST logout form isn't affected by workflow form scripts,
+    and updated `workspace.tests.TreePreviewTest` for `.visually-hidden`.
+- **Verified**: `flake8` clean, `manage.py check` clean, `350/350` tests
+  pass, `collectstatic` under `settings.prod` succeeds, and headless Chrome
+  smoke checks confirm `bootstrap 5.3.9`, loaded Bootstrap Icons font,
+  zero JS/page errors, zero missing static assets, and `phylotree-2.6.0`
+  rendering + blue query highlight on `blast/result.html`.

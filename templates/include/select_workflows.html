@@ -27,9 +27,9 @@
     }
 
 </script>
-<div class="form-group">
-    <label for="select_workflow">Select your workflow:</label>
-    <select id="select_workflow" name="workflow_id" class="form-control"
+<div class="mb-3">
+    <label for="select_workflow" class="form-label">Select your workflow:</label>
+    <select id="select_workflow" name="workflow_id" class="form-select"
             onchange="create_field(select.options[this.selectedIndex].getAttribute('nb_input')); hide_desc(this.value);"
             form="wklaunchform">
         {% for workflow in workflows %}
@@ -39,19 +39,19 @@
         {% endfor %}
     </select>
 </div>
-<div class="center-block">
+<div class="mx-auto d-block">
 <p>
     {% for workflow in workflows %}
         <span name="comments" id="desc_{{ workflow.id }}"> {{ workflow.comments }} </span>
     {% endfor %}
 </p>
 </div>
-<div class="form-group">
-    <label>Select workflow's input(s):</label>
+<div class="mb-3">
+    <label class="form-label">Select workflow's input(s):</label>
     <div id="insert">
-        <div id="select_input" class="input-group">
-            <div class="input-group-addon">Input 1</div>
-            <select id="input_1" name="inputs" class="form-control" form="wklaunchform">
+        <div id="select_input" class="input-group mb-2">
+            <span class="input-group-text">Input 1</span>
+            <select id="input_1" name="inputs" class="form-select" form="wklaunchform">
                 {% for file in history_content %}
                     <option value={{ file.id }}>{{ file.name }}</option>
                 {% endfor %}
@@ -63,7 +63,7 @@
       onsubmit="this.launch_workflow.disabled = true;">
     {% csrf_token %}
     <input type="hidden" name="hist_id" value={{ history_id }}/>
-    <button type='submit' name="launch_workflow" value="" class="btn">Launch analysis</button>
+    <button type='submit' name="launch_workflow" value="" class="btn btn-primary">Launch analysis</button>
 </form>
 
 <script>

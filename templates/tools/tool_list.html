@@ -23,18 +23,18 @@
             {% regroup tool_list|dictsort:"first_flag.verbose_name" by first_flag as tool_groups %}
             {% for flag in tool_groups %}
             <tr>
-                <td class="list-inline active" colspan="4"><span class="h5">{{flag.grouper}}</span></td>
+                <td class="table-secondary" colspan="4"><span class="h5">{{flag.grouper}}</span></td>
             </tr>
             {% for tool in flag.list|dictsort:"name" %}
             <tr class="">
                 <td></td>
                 <td><a class="btn btn-toolbar" href="{%  url 'tool_detail' tool.pk %}">
-                    <span class="glyphicon glyphicon-info-sign"></span></a>
+                    <i class="bi bi-info-circle-fill"></i></a>
                 </td>
                 <td><a class="btn btn-toolbar btn-sm" href="{%  url 'tool_form' tool.pk %}">{{ tool.name }}</a></td>
                 <td>
 		  <a class="btn btn-toolbar btn-sm" href="{%  url 'tool_form' tool.pk %}">
-		    <span class="badge">{{ tool.version }}</span>
+		    <span class="badge text-bg-secondary">{{ tool.version }}</span>
 		  </a>
 		</td>
             </tr>

@@ -7,12 +7,14 @@
 {% endblock %}
 
 {% block javascripts %}
-    <link href="{% static 'phylotree.js-0.1.9/phylotree.css' %}" rel="stylesheet"/>
-    <script src="//cdnjs.cloudflare.com/ajax/libs/highlight.js/9.12.0/highlight.min.js"></script>    
-    <script src="https://d3js.org/d3.v3.min.js"></script>
-    <script src="{% static 'phylotree.js-0.1.9/phylotree.js' %}"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/underscore.js/1.8.3/underscore-min.js" charset="utf-8"></script>
-    <script  type="text/javascript">
+    <script src="{% static 'vendor/underscore-1.13.8/underscore-umd-min.js' %}"></script>
+    <script>window.__phylotreeUnderscore = window._;</script>
+    <script src="{% static 'vendor/lodash-4.18.1/lodash.min.js' %}"></script>
+    <script src="{% static 'phylotree-2.6.0/underscore-lodash-shim.js' %}"></script>
+    <link href="{% static 'phylotree-2.6.0/phylotree.css' %}" rel="stylesheet"/>
+    <link href="{% static 'phylotree-2.6.0/phylotree-menus.css' %}" rel="stylesheet"/>
+    <script src="{% static 'phylotree-2.6.0/phylotree.js' %}"></script>
+    <script type="text/javascript">
     $(document).ready(function(){
 	var interval = 10000;
 	var elt = $('#countdown_span');
@@ -28,34 +30,57 @@
 	{% if object.finished %}
 
 	function nodeStyler(element, node_object) {
-            if (node_object.name == "{{ object.query_id }}") {
+            if (node_object.data && node_object.data.name == "{{ object.query_id|escapejs }}") {
 		var node_label = element.select("text");
-		node_label.attr("fill","blue");
-		node_label.attr("font-weight","bold");
+		node_label.attr("fill", "blue");
+		node_label.attr("font-weight", "bold");
 	    }
 	}
 	
 	$('#info-refresh').hide();
-	var tree = d3.layout.phylotree().svg(d3.select("#tree_display"));
-	tree.align_tips(false);
-	tree.spacing_y(50, true);
-	tree.style_nodes(nodeStyler)
-	tree("{{ object.tree.strip }}").layout();
-	
+	var newick = "{{ object.tree.strip|escapejs }}".replace(/:-(?=[\d.])/g, ':');
+	var display = null;
+	if (newick) {
+	    var tree = new window.phylotree.phylotree(newick);
+	    display = tree.render({
+		container: "#tree_display",
+		width: 800,
+		height: 500,
+		"align-tips": false,
+		"left-right-spacing": "fit-to-size",
+		"top-bottom-spacing": "fit-to-size",
+		"node-styler": nodeStyler,
+		selectable: true,
+		collapsible: true,
+		reroot: true,
+		hide: true,
+		zoom: false
+	    });
+	    var container = document.getElementById("tree_display");
+	    container.innerHTML = "";
+	    container.appendChild(display.show());
+	}
 
 	$("#submit").click(function(event){
 	    event.preventDefault();
-	    var tip_selection = [];
-	    var nodearray = tree.get_selection();
-	    for (var i in nodearray) {
-		// If tip
-		var n=nodearray[i];
-		if(!n.children){
-		    tip_selection.push(n.name);
-		}
+	    if (!display) {
+		return;
 	    }
-	    console.log(tip_selection);
-	    
+	    var tip_selection = [];
+	    var nodearray = display.getSelection();
+	    nodearray.forEach(function (n) {
+		if (display.phylotree.isLeafNode(n)) {
+		    tip_selection.push(n.data.name);
+		} else {
+		    display.phylotree.selectAllDescendants(n, true, false).forEach(function (leaf) {
+			tip_selection.push(leaf.data.name);
+		    });
+		}
+	    });
+	    tip_selection = tip_selection.filter(function (name, i) {
+		return tip_selection.indexOf(name) === i;
+	    });
+
 	    $.ajax({
 	    	type: "POST",
 	    	url: "{% url 'blast_delete_seqs' object.id %}",
@@ -76,9 +101,9 @@
 
 {% block title %}BLAST{% endblock %}
 {% block content %}
-<div id="info-refresh" class="alert alert-info alert-dismissable fade in">
-  <a href="#" class="close" data-dismiss="alert" aria-label="close">&times;</a>
-  <strong>Info !</strong> This page is will be refreshed in <span id="countdown_span">10</span> sec.
+<div id="info-refresh" class="alert alert-info alert-dismissible fade show" role="alert">
+  <strong>Info !</strong> This page will be refreshed in <span id="countdown_span">10</span> sec.
+  <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
 </div>
 <table id="myTable" class="table table-striped ">
   <thead>
@@ -94,7 +119,7 @@
   </thead>
   <tbody>
     <tr>
-      <td><span class="label label-{{object.status}}">{{ object.status_str }}</span></td>
+      <td><span class="badge label-{{object.status}}">{{ object.status_str }}</span></td>
       <td>{{ object.date }}</td>
       <td>{{ object.database }}</td>
       <td>{{ object.blastprog }}</td>
@@ -102,7 +127,7 @@
       <td>{{ object.coverage }}</td>
       <td>{{ object.maxseqs }}</td>
       <td>{{ object.deleted }}</td>
-      <td><a href="{% url 'blast_fasta' object.id %}"  class="btn btn-info btn-xs" download>fasta</a></td>
+      <td><a href="{% url 'blast_fasta' object.id %}" class="btn btn-info text-white btn-sm" download>fasta</a></td>
     </tr>
   </tbody>
 </table>
@@ -112,10 +137,9 @@
 
 {% if object.finished %}
 <h4>Quick (and inaccurate) tree</h4>
-<svg id="tree_display" height="500" width="500"></svg>
-<div>
-  <a value="" class="btn btn-primary" id="submit">Delete selected sequences</a>
-    </br>
+<div id="tree_display" style="width: 100%; height: 500px; overflow: auto;"></div>
+<div class="my-2">
+  <button type="button" class="btn btn-primary" id="submit">Delete selected sequences</button>
 </div>
 {% endif %}
 <h4>Query</h4>
@@ -127,7 +151,7 @@
 <h4>Results</h4>
 {% for s in object.blastsubject_set.all %}
 <div class="fastaobj">
-  <a href="{% url 'blast_subject_delete' s.id %}" class="btn btn-danger btn-xs"><span class="glyphicon glyphicon-remove"></span>Delete</a> {{ s.subject_id }}
+  <a href="{% url 'blast_subject_delete' s.id %}" class="btn btn-danger btn-sm"><i class="bi bi-x-lg"></i> Delete</a> {{ s.subject_id }}
   <textarea class="fastaseq" readonly>{{ s.fullsequence }}</textarea>
 </div>
 {% endfor %}

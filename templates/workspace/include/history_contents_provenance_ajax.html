@@ -1,31 +1,26 @@
 {% load static %}
 {% block stylesheet %}
-<script src="https://cdn.datatables.net/1.10.16/js/jquery.dataTables.min.js"></script>
-<script src="https://cdn.datatables.net/1.10.16/js/dataTables.bootstrap.min.js"></script>
+<script src="{% static 'vendor/datatables-3.1.6/js/dataTables.min.js' %}"></script>
+<script src="{% static 'vendor/datatables-3.1.6/js/dataTables.bootstrap5.min.js' %}"></script>
 <link rel="stylesheet" type="text/css" href="{% static 'css/biblio.css' %}"/>
-<link rel="stylesheet" type="text/css" href="https://cdn.datatables.net/1.10.16/css/dataTables.bootstrap.min.css">
-<!-- Modern, actively-maintained phylotree.js (npm "phylotree" 2.6.0 - the
-     same "veg/phylotree.js" project as the older vendored
-     phylotree.js-0.1.9 still used by templates/blast/result.html/
-     templates/treeviz/tree.html, just years newer: D3 v7 bundled in,
-     TypeScript, real releases) - used here for the inline tree preview
-     built by history_contents_refreshable.html. Bundles d3 itself, but
-     still needs underscore AND lodash loaded as separate globals first -
-     see underscore-lodash-shim.js for why both, in that order, are
-     required (a real bug in this package's own UMD build, not a choice
-     made here). -->
-<script src="https://cdnjs.cloudflare.com/ajax/libs/underscore.js/1.8.3/underscore-min.js"></script>
+<link rel="stylesheet" type="text/css" href="{% static 'vendor/datatables-3.1.6/css/dataTables.bootstrap5.min.css' %}"/>
+<!-- Modern, actively-maintained phylotree.js (npm "phylotree" 2.6.0,
+     D3 v7 bundled in) - used here for the inline tree preview built by
+     history_contents_refreshable.html. Needs vendored underscore AND
+     lodash loaded as separate globals first - see
+     underscore-lodash-shim.js for why both, in that order, are required. -->
+<script src="{% static 'vendor/underscore-1.13.8/underscore-umd-min.js' %}"></script>
 <script>window.__phylotreeUnderscore = window._;</script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/lodash.js/4.17.21/lodash.min.js"></script>
+<script src="{% static 'vendor/lodash-4.18.1/lodash.min.js' %}"></script>
 <script src="{% static 'phylotree-2.6.0/underscore-lodash-shim.js' %}"></script>
 <link rel="stylesheet" type="text/css" href="{% static 'phylotree-2.6.0/phylotree.css' %}"/>
 <link rel="stylesheet" type="text/css" href="{% static 'phylotree-2.6.0/phylotree-menus.css' %}"/>
 <script src="{% static 'phylotree-2.6.0/phylotree.js' %}"></script>
 <style>
-  #tree-preview-wrapper .panel-heading {
+  #tree-preview-wrapper .card-header {
     font-weight: 600;
   }
-  #tree-preview-wrapper .panel-body {
+  #tree-preview-wrapper .card-body {
     /* Fixed viewport: the Width/Height range controls scale the tree's own
        rendered size (a literal svg width/height attribute - see
        window.treePreviewOptions's own "responsive: false" note) without
@@ -128,7 +123,7 @@
     box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
     margin-bottom: 22px;
   }
-  .history-meta-panel .panel-body {
+  .history-meta-panel .card-body {
     padding: 20px 24px;
   }
   .history-meta-label {
@@ -140,7 +135,7 @@
     color: #8a94a6;
     margin-bottom: 6px;
   }
-  .history-meta-label .glyphicon {
+  .history-meta-label .bi {
     color: #446cb3;
     margin-right: 4px;
     font-size: 12px;
@@ -176,7 +171,9 @@
 {% endblock %}
 <script  type="text/javascript">
     $(document).ready(function(){
-	$('[data-toggle="tooltip"]').tooltip();
+	document.querySelectorAll('[data-bs-toggle="tooltip"]').forEach(function (el) {
+	    bootstrap.Tooltip.getOrCreateInstance(el);
+	});
 	var interval = 10000;
 	// Global (not a plain local var) so history_contents_refreshable.html's
 	// own "the run is finished" check - re-evaluated on every reload of
@@ -559,7 +556,7 @@
 	    return;
 	}
 	if (attempt === 0) {
-	    $anchor.replaceWith($('#tree-preview-wrapper').removeClass('sr-only'));
+	    $anchor.replaceWith($('#tree-preview-wrapper').removeClass('visually-hidden'));
 	}
 	var $container = $('#tree-preview-svg');
 	// Force the browser to commit the reparent/class removal above to
@@ -665,24 +662,24 @@
      own <svg> inside whatever container element it's given, unlike the
      old 0.1.9 API this replaced (which rendered into a d3 selection of
      an already-existing <svg> tag). -->
-<div id="tree-preview-wrapper" class="panel panel-default sr-only">
-  <div class="panel-heading tree-preview-heading">
+<div id="tree-preview-wrapper" class="card mb-3 visually-hidden">
+  <div class="card-header tree-preview-heading">
     <span>Phylogenetic tree preview</span>
     <div class="tree-preview-toolbar">
-      <button type="button" class="btn btn-default btn-xs active" id="tp_layout_linear" title="Linear layout">Lin</button>
-      <button type="button" class="btn btn-default btn-xs" id="tp_layout_circular" title="Radial layout, rooted at the center">Circ</button>
-      <button type="button" class="btn btn-default btn-xs" id="tp_layout_unrooted" title="Equal-angle unrooted layout (sometimes itself also called &quot;radial&quot;)">Unr</button>
-      <button type="button" class="btn btn-default btn-xs" id="tp_align_tips" title="Align tips">Align</button>
-      <button type="button" class="btn btn-default btn-xs" id="tp_support_values" title="Show support values">Support</button>
-      <button type="button" class="btn btn-default btn-xs" id="tp_branch_lengths" title="Show branch lengths">Lengths</button>
-      <button type="button" class="btn btn-default btn-xs" id="tp_zoom_out" title="Zoom out">
-        <span class="glyphicon glyphicon-zoom-out"></span>
+      <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-1 active" id="tp_layout_linear" title="Linear layout">Lin</button>
+      <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-1" id="tp_layout_circular" title="Radial layout, rooted at the center">Circ</button>
+      <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-1" id="tp_layout_unrooted" title="Equal-angle unrooted layout (sometimes itself also called &quot;radial&quot;)">Unr</button>
+      <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-1" id="tp_align_tips" title="Align tips">Align</button>
+      <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-1" id="tp_support_values" title="Show support values">Support</button>
+      <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-1" id="tp_branch_lengths" title="Show branch lengths">Lengths</button>
+      <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-1" id="tp_zoom_out" title="Zoom out">
+        <i class="bi bi-zoom-out"></i>
       </button>
-      <button type="button" class="btn btn-default btn-xs" id="tp_zoom_in" title="Zoom in">
-        <span class="glyphicon glyphicon-zoom-in"></span>
+      <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-1" id="tp_zoom_in" title="Zoom in">
+        <i class="bi bi-zoom-in"></i>
       </button>
-      <button type="button" class="btn btn-default btn-xs" id="tp_zoom_reset" title="Reset view">
-        <span class="glyphicon glyphicon-refresh"></span>
+      <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-1" id="tp_zoom_reset" title="Reset view">
+        <i class="bi bi-arrow-clockwise"></i>
       </button>
       <label class="tree-preview-range-label" title="Tip font size">A
         <input type="range" id="tp_font_size_range" min="6" max="40" step="1" value="9">
@@ -693,12 +690,12 @@
       <label class="tree-preview-range-label" title="Tree height">H
         <input type="range" id="tp_height_range" min="200" max="2400" step="10" value="420">
       </label>
-      <button type="button" class="btn btn-default btn-xs" id="tp_copy_tip_names" title="Copy the selected clade's tip names to the clipboard">Copy tips</button>
-      <button type="button" class="btn btn-default btn-xs" id="tp_export_svg" title="Export the tree as an SVG image">SVG</button>
-      <button type="button" class="btn btn-default btn-xs" id="tp_export_png" title="Export the tree as a PNG image">PNG</button>
+      <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-1" id="tp_copy_tip_names" title="Copy the selected clade's tip names to the clipboard">Copy tips</button>
+      <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-1" id="tp_export_svg" title="Export the tree as an SVG image">SVG</button>
+      <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-1" id="tp_export_png" title="Export the tree as a PNG image">PNG</button>
     </div>
   </div>
-  <div class="panel-body">
+  <div class="card-body">
     <div id="tree-preview-svg"></div>
   </div>
 </div>
@@ -931,25 +928,25 @@
 
 <div class="row">
   <div class="col-md-10">
-    <div class="panel panel-default history-meta-panel">
-      <div class="panel-body">
+    <div class="card history-meta-panel">
+      <div class="card-body">
         <div class="row">
           <div class="col-sm-6 history-meta-field">
             <label for="rename_history" class="history-meta-label">
-              <span class="glyphicon glyphicon-pencil"></span> Analysis name
+              <i class="bi bi-pencil-fill"></i> Analysis name
             </label>
             <input id="rename_history" type="text" class="form-control"
                    onblur="renameHistory(this);" value="{{ object.name }}"
-                   data-toggle="tooltip" data-placement="top"
+                   data-bs-toggle="tooltip" data-bs-placement="top"
                    title="Rename your analysis">
           </div>
           <div class="col-sm-6 history-meta-field">
             <label for="change_email" class="history-meta-label">
-              <span class="glyphicon glyphicon-envelope"></span> Notification email
+              <i class="bi bi-envelope-fill"></i> Notification email
             </label>
             <input id="change_email" type="email" class="form-control"
                    onblur="changeEmail(this);" value="{{ object.email }}"
-                   data-toggle="tooltip" data-placement="top"
+                   data-bs-toggle="tooltip" data-bs-placement="top"
                    title="Get notified by email when this analysis finishes">
           </div>
         </div>
@@ -962,7 +959,7 @@
 </div>
 <div id="history-refreshable-staging" style="display:none;"></div>
 <h4>References of tools to cite</h4>
-<a class="label label-success" href="{% url 'get_dataset_citations_bibtex' object.history_info.id %}" target="_blank">bibTeX</a> <a class="label label-info" href="{% url 'get_dataset_citations_txt' object.history_info.id %}" target="_blank">txt</a></h4>
+<a class="badge text-bg-success" href="{% url 'get_dataset_citations_bibtex' object.history_info.id %}" target="_blank">bibTeX</a> <a class="badge text-bg-info text-dark" href="{% url 'get_dataset_citations_txt' object.history_info.id %}" target="_blank">txt</a>
 <article id="publications" class="list">
   <ul id="pub-container" class="pubs">
 
@@ -970,10 +967,10 @@
 </article>
 {% if object.finished %}
 <h4>Reproducibility</h4>
-<a class="btn btn-default" href="{% url 'history_rocrate' object.history_info.id %}">
-  <span class="glyphicon glyphicon-download"></span> Export RO-Crate
+<a class="btn btn-outline-secondary" href="{% url 'history_rocrate' object.history_info.id %}">
+  <i class="bi bi-download"></i> Export RO-Crate
 </a>
-<p class="help-block">
+<p class="form-text">
   Downloads an <a href="https://www.researchobject.org/ro-crate/" target="_blank">RO-Crate</a> -
   a citable, machine-readable record of this analysis: the workflow, every tool used
   (with version and citation), and links to every input/output file.
@@ -988,10 +985,10 @@
   <td>{{values.name}}</td>
   <td>{{values.history}}</td>
   <td>
-    <a class="btn btn-default btn-sm" title="Remove file from session"
-       data-toggle="tooltip" data-placement="right"
+    <a class="btn btn-outline-secondary btn-sm" title="Remove file from session"
+       data-bs-toggle="tooltip" data-bs-placement="right"
        href="{% url 'remove_file_from_session' id %}">
-      <span class="glyphicon glyphicon-minus text-primary"></span></a>
+      <i class="bi bi-dash-lg text-primary"></i></a>
   </td>
   </tr>
   {% endfor %}
