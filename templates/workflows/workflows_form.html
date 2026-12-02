@@ -19,26 +19,19 @@
         {{ workflow.name }}
     </h3>
     <br>
-    <div class="row">
-        <div class="col-md-2"></div>
-        <div class="col-md-8">
-            <h4>Select an input data file</h4>
-            {% load crispy_forms_tags %}
-            <div class="card border-info mb-3">
-                <div class="card-header bg-info-subtle">Input Data (Fasta format with more than 3 sequences)</div>
-                <div class="card-body">
-                  <div class="mb-3">
-                    {% crispy form %}
-                    </div>
-                </div>
+    <div class="mb-3">
+        <h4>Select an input data file</h4>
+        {% load crispy_forms_tags %}
+        <div class="card ngp-card mb-3">
+            <div class="card-header">Input Data (Fasta format with more than 3 sequences)</div>
+            <div class="card-body">
+                {% crispy form %}
             </div>
         </div>
-	<div class="col-md-2"></div>
     </div>
 
     <div class="row">
-      <div class="col-md-2"></div>
-        <div class="col-md-8">
+        <div class="col-12">
             <table id="{{ workflow.slug }}" class="table-responsive center">
                 {% for nbstep, step in steps.items %}
                     <tr class="text-center">
@@ -49,8 +42,8 @@
                     <tr>
                         <td>
                             <div class="nomargin">
-                                <div class="card border-info mb-2">
-                                    <div class="card-header bg-info-subtle">{{ step.tool.toolflag_set.first|default_if_none:"" }}</div>
+                                <div class="card ngp-card mb-2">
+                                    <div class="card-header">{{ step.tool.toolflag_set.first|default_if_none:"" }}</div>
                                     <div class="card-body">
                                         <a data-bs-toggle="collapse" href="#collapse-{{ nbstep }}-{{ workflow.slug }}">
                                             <i class="bi bi-info-circle-fill"></i></a> {{ step.tool.name }}
@@ -70,10 +63,6 @@
                 {% endfor %}
 
             </table>
-        </div>
-        <br>
-        <div class="col-md-2">
-
         </div>
     </div>
 

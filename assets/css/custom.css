@@ -5,6 +5,58 @@
 /*font-family: 'Francois One', sans-serif;
 font-family: 'Fascinate Inline', cursive;
 font-family: 'Bungee Inline', cursive;*/
+:root {
+    --ngp-primary: #3b6998;
+    --ngp-primary-hover: #2f557d;
+    --ngp-slate-border: #cbd5e1;
+    --ngp-slate-header-bg: #eef2f6;
+    --ngp-slate-header-fg: #2c3e50;
+    --ngp-muted-accent: #5b7c99;
+    --ngp-muted-accent-hover: #496782;
+}
+
+.btn-primary,
+.nav-pills .nav-link.active,
+.nav-pills .show > .nav-link {
+    background-color: var(--ngp-primary);
+    border-color: var(--ngp-primary);
+}
+
+.btn-primary:hover,
+.btn-primary:focus {
+    background-color: var(--ngp-primary-hover);
+    border-color: var(--ngp-primary-hover);
+}
+
+.btn-info {
+    background-color: var(--ngp-muted-accent);
+    border-color: var(--ngp-muted-accent);
+    color: #fff;
+}
+
+.btn-info:hover,
+.btn-info:focus {
+    background-color: var(--ngp-muted-accent-hover);
+    border-color: var(--ngp-muted-accent-hover);
+    color: #fff;
+}
+
+.ngp-card {
+    border-color: var(--ngp-slate-border);
+}
+
+.ngp-card > .card-header {
+    background-color: var(--ngp-slate-header-bg);
+    color: var(--ngp-slate-header-fg);
+    border-bottom-color: var(--ngp-slate-border);
+    font-weight: 600;
+}
+
+.ngp-step-badge {
+    background-color: var(--ngp-primary);
+    color: #fff;
+}
+
 html {
   font-size: 13px;
 }
@@ -230,16 +282,6 @@ header.pagehead h1 {
 .workflow_li{
     cursor:pointer;
 }
-.miniworkflow .card {
-    top: 0;
-    width: 108px;
-}
-
-.miniworkflow .bi-arrow-right {
-    font-size: 18px;
-    color: #446cb3;
-    padding: 2px;
-}
 
 a:active > .bi-arrow-clockwise {
     display: inline-block;
@@ -335,9 +377,32 @@ textarea {
     width: 100%;
 }
 
+.miniworkflow .wk-skeleton-step {
+    display: flex;
+}
+
+.wk-skeleton-info-btn {
+    flex: none;
+    font-size: 13px;
+    color: var(--ngp-primary);
+}
+
+.wk-skeleton-info-btn:hover {
+    color: var(--ngp-primary-hover);
+}
+
+.wk-skeleton-category {
+    font-size: 10.5px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    color: #5a6577;
+    margin-bottom: 3px;
+}
+
 .wk-skeleton-arrow {
     font-size: 18px;
-    color: #446cb3;
+    color: #6b7f99;
     flex: none;
     line-height: 1;
 }

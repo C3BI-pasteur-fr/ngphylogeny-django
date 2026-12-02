@@ -129,9 +129,8 @@
 {% endblock %}
 {% block title %}Workflow Advanced Setting{% endblock %}
 {% block workflow-name %}<h3>{{ workflow.name }}</h3>{% endblock %}
-{% block workflow-sidebar %}
-    <div class="col-md-1"></div>
-{% endblock %}
+{% block workflow-sidebar %}{% endblock %}
+{% block workflow-main-col-class %}col-12{% endblock %}
 {% block workflow-form %}
     <hr>
     <h4>Configure your workflow</h4>
@@ -151,54 +150,48 @@
         </div>
         <div class="col-md-9">
             <form action="" method="post" enctype="multipart/form-data">
-                <div class="col-md-10">
-                    <div class="row">
-                      <h4>Input data</h4>
-		      {% if fileerror %}
-		      <div class="alert alert-danger">
-			<strong>Error!</strong> {{ fileerror }}
-		      </div>
-		      {% endif %}
-                        <div class="card border-info mb-3 p-0">
-                            <div class="card-header bg-info-subtle">Choose a file or Paste content <br/>(Fasta format with more than 3 sequences)</div>
-                            <div class="card-body">
-                                <div class="mb-3">
-                                  <input data-ext="fasta" name="file" type="file" class="form-control mb-2">
-				  <label for="id_blast_run" class="form-label">Blast runs</label>
-                                  <select name="blastrun" class="form-select mb-2" id="id_blast_run">
-				    <option value="--">--</option>
-				    {% for bid, bname in blastruns %}
-				    <option value="{{bid}}">{{bname}} ({{bid}})</option>
-				    {% endfor %}
-				  </select>
-				  <label for="id_galaxyfile" class="form-label">Files in session</label>
-                                  <select name="galaxyfile" class="form-select" id="id_galaxyfile">
-				    <option value="--">--</option>
-				    {% for compfile in compatibleinputs %}
-				    <option value="{{ compfile.id }}">{{ compfile.name }} ({{ compfile.id }})</option>
-				    {% endfor %}
-				  </select>
-                                </div>
-                            </div>
+                <h4>Input data</h4>
+                {% if fileerror %}
+                <div class="alert alert-danger">
+                  <strong>Error!</strong> {{ fileerror }}
+                </div>
+                {% endif %}
+                <div class="card ngp-card mb-3">
+                    <div class="card-header">Choose a file or Paste content <br/>(Fasta format with more than 3 sequences)</div>
+                    <div class="card-body">
+                        <div class="mb-3">
+                          <input data-ext="fasta" name="file" type="file" class="form-control mb-2">
+                          <label for="id_blast_run" class="form-label">Blast runs</label>
+                          <select name="blastrun" class="form-select mb-2" id="id_blast_run">
+                            <option value="--">--</option>
+                            {% for bid, bname in blastruns %}
+                            <option value="{{bid}}">{{bname}} ({{bid}})</option>
+                            {% endfor %}
+                          </select>
+                          <label for="id_galaxyfile" class="form-label">Files in session</label>
+                          <select name="galaxyfile" class="form-select" id="id_galaxyfile">
+                            <option value="--">--</option>
+                            {% for compfile in compatibleinputs %}
+                            <option value="{{ compfile.id }}">{{ compfile.name }} ({{ compfile.id }})</option>
+                            {% endfor %}
+                          </select>
                         </div>
-                        {% for toolform in form_list %}
-                            <section id="tool-{{ forloop.counter }}">
-                                <button type="button" class="accordion"><span class="h5">{{ toolform.tool_name }}</span>
-                                </button>
-                                <div class="formtool">
-                                    {% crispy toolform %}
-                                </div>
-                            </section>
-                        {% endfor %}
                     </div>
+                </div>
+                {% for toolform in form_list %}
+                    <section id="tool-{{ forloop.counter }}">
+                        <button type="button" class="accordion"><span class="h5">{{ toolform.tool_name }}</span>
+                        </button>
+                        <div class="formtool">
+                            {% crispy toolform %}
+                        </div>
+                    </section>
+                {% endfor %}
 
-                    <div class="row">
-                        <hr>
-                        <div class="d-flex justify-content-end">
-                            <input name="submit" value="Submit" class="btn btn-primary" id="submit"
-                                   type="submit">
-                        </div>
-                    </div>
+                <hr>
+                <div class="d-flex justify-content-end">
+                    <input name="submit" value="Submit" class="btn btn-primary" id="submit"
+                           type="submit">
                 </div>
             </form>
         </div>

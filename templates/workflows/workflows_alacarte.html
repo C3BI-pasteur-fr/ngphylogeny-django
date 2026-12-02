@@ -56,43 +56,28 @@
     <span class="small">Using the workflow maker, customize your workflow by selecting the right tools</span>
 {% endblock %}
 {% block xl-content %}
-<br>
-<div class="row">
-    <div class="col-md-11 offset-md-1">
-        <h3 class="text-start"><i class="bi bi-chevron-right small"></i> Name</h3>
+<div class="mt-3">
+    <h3 class="text-start"><i class="bi bi-chevron-right small"></i> Name</h3>
+    <div class="input-group input-group-lg mb-3">
+        <span class="input-group-text">
+            <i class="bi bi-pencil-fill"></i>
+        </span>
+        <input id='wkname' class="form-control" placeholder="Workflow name.." type="text">
     </div>
-</div>
-<div class="row">
-    <div class="col-md-10 offset-md-2">
-        <div class="input-group input-group-lg">
-            <span class="input-group-text">
-                <i class="bi bi-pencil-fill"></i>
-            </span>
-            <input id='wkname' class="form-control" placeholder="Workflow name.." type="text">
-        </div>
-        <hr>
-    </div>
-</div>
-<div class="row">
-    <div class="col-md-11 offset-md-1">
-        <h3 class="text-start"><i class="bi bi-chevron-right small"></i> Tools</h3>
-    </div>
-</div>
-<div class="row">
-    <div class="col-md-1"></div>
-    <div class="col-md-10">
-        <div class="row">
+    <hr>
+
+    <h3 class="text-start"><i class="bi bi-chevron-right small"></i> Tools</h3>
+    <div class="row g-3 mb-3">
         {% for step in workflow|dictsort:"step" %}
         <div class="col-md-3 text-center">
             {% for e in step.group %}
             {% if forloop.first %}
-            <span class="badge text-bg-info">{{ forloop.parentloop.counter }}</span><img
+            <span class="badge ngp-step-badge">{{ forloop.parentloop.counter }}</span><img
                 src="{% static 'images/wmaker/' %}{{e.flag.name}}.png ">
             {% endif %}
             <hr>
             <span class="workflow-step text-center">{{ e.flag.verbose_name }}</span>
             <hr>
-            <div class="row"></div>
             <div class="btn-group-vertical w-100" role="group">
                 {% for tool in e.tools|dictsort:"rank" %}
                 <label class="btn btn-outline-secondary workflow-tool" for="radio-{{ tool.pk }}">
@@ -104,8 +89,8 @@
                     {# tool panel #}
                     <div id="toolbox-{{ tool.pk }}" class="wk-skeleton-step" style="display:none;">
                         <span class="wk-skeleton-arrow" aria-hidden="true">&rarr;</span>
-                        <div class="card border-info wk-skeleton-card">
-                            <div class="card-header bg-info-subtle d-flex justify-content-between align-items-center">
+                        <div class="card ngp-card wk-skeleton-card">
+                            <div class="card-header d-flex justify-content-between align-items-center">
                                 <span class="wk-skeleton-title">{{ tool.name }}</span>
                                 <button type="button" class="btn-close"
                                         aria-label="Close"
@@ -123,38 +108,26 @@
             {% endfor %}
         </div>
         {% endfor %}
-        </div>
     </div>
-    <div class="col-md-1"></div>
-</div>
-<div class="row">
-    <div class="col-md-11 offset-md-1">
-        <h3><i class="bi bi-chevron-right small"></i>
-            Workflow skeleton
-        </h3></div>
-</div>
-<div class="row">
-    <div class="col-md-10 offset-md-1">
 
-        <form id="wkform" action="" method="post">
-            {% csrf_token %}
-            <input name=wkname type="hidden" value="">
-            <div id="mini-wk" class="wk-skeleton-row">
-                <div class="wk-skeleton-input">
-                    <div class="card border-info wk-skeleton-card">
-                        <div class="card-header bg-info-subtle">Input</div>
-                        <div class="card-body">Sequences</div>
-                    </div>
+    <h3><i class="bi bi-chevron-right small"></i> Workflow skeleton</h3>
+    <form id="wkform" action="" method="post">
+        {% csrf_token %}
+        <input name=wkname type="hidden" value="">
+        <div id="mini-wk" class="wk-skeleton-row">
+            <div class="wk-skeleton-input">
+                <div class="card ngp-card wk-skeleton-card">
+                    <div class="card-header">Input</div>
+                    <div class="card-body">Sequences</div>
                 </div>
-                {% for step in workflow|dictsort:"step" %}
-                <div id='wk-display-{{ step.step }}' class="wk-skeleton-slot" style="display:none"></div>
-                {% endfor %}
             </div>
-        </form>
-    </div>
-</div>
-<div class="row mt-3">
-    <div class="col-md-11 offset-md-1">
+            {% for step in workflow|dictsort:"step" %}
+            <div id='wk-display-{{ step.step }}' class="wk-skeleton-slot" style="display:none"></div>
+            {% endfor %}
+        </div>
+    </form>
+
+    <div class="mt-3">
         <button id="submit1" type="submit" class="btn btn-primary" name="run" value="Build workflow">
             <i class="bi bi-play-circle-fill"></i> Create workflow
         </button>

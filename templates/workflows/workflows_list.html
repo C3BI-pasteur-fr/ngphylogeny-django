@@ -36,8 +36,8 @@
                 </ul>
             </div>
         {% endblock %}
-        <div class="col-md-9">
-            <div class="row">
+        <div class="{% block workflow-main-col-class %}col-md-9{% endblock %}">
+            <div class="mb-3">
                     <h4>Workflow skeleton</h4>
                     {% block workflow-overview %}
                         {% for workflow in workflow_list|dictsort:"rank" %}
@@ -50,4 +50,5 @@
         </div>
     </div>
     {% include "include/waiting_modal.html" %}
+    {% include "tools/include/tool_info_modal.html" %}
 {% endblock xl-content %}

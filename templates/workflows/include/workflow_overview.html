@@ -1,42 +1,39 @@
-<div id="{{ workflow.slug }}" class="table-responsive miniworkflow"
+<div id="{{ workflow.slug }}" class="miniworkflow"
      {% if not forloop.first %}style="display:none;" {% endif %}>
-<table>
-    <tr>
-        <td class="align-top">
-            <div class="card {% if steps_current == '0' %}border-info{% endif %}">
-                <div class="card-header {% if steps_current == '0' %}bg-info-subtle{% endif %}">Input data</div>
-                <div class="card-body">
-                    Fasta format
-                </div>
-            </div>
-        </td>
-        <td class="align-middle text-center">
-            <i class="bi bi-arrow-right"></i>
-        </td>
-        {% for step, tool in workflow.detail %}
-            <td class="align-top">
-                <div class="card {% if steps_current == forloop.counter|stringformat:'i' %}border-info{% endif %}">
-                    <div class="card-header {% if steps_current == forloop.counter|stringformat:'i' %}bg-info-subtle{% endif %}">{{ tool.toolflag_set.first|default_if_none:"" }}</div>
-                    <div class="card-body">
-                        {{ tool.name }}
-                    </div>
-                    <div class="card-footer">
-                        <a class="btn-collapse collapsed" data-bs-toggle="collapse"
-                           href="#collapse-{{ step }}-{{ workflow.slug }}">
-                        </a>
-                        <div id="collapse-{{ step }}-{{ workflow.slug }}"
-                             class="collapse">
-                            <span>{{ tool.description }}</span>
-                        </div>
-                    </div>
-                </div>
-            </td>
-            {% if not forloop.last %}
-                <td class="align-middle text-center">
-                    <i class="bi bi-arrow-right"></i>
-                </td>
-            {% endif %}
-        {% endfor %}
-    </tr>
-</table>
+  <div class="wk-skeleton-row">
+    <div class="wk-skeleton-input">
+      <div class="card ngp-card wk-skeleton-card">
+        <div class="card-header">Input data</div>
+        <div class="card-body">Fasta format</div>
+      </div>
+    </div>
+    {% for step, tool in workflow.detail %}
+    <div class="wk-skeleton-slot">
+      <div class="wk-skeleton-step">
+        <span class="wk-skeleton-arrow" aria-hidden="true">&rarr;</span>
+        <div class="card ngp-card wk-skeleton-card">
+          <div class="card-header d-flex justify-content-between align-items-center">
+            <span class="wk-skeleton-title">{{ tool.name }}</span>
+            <button type="button"
+                    class="btn btn-link p-0 lh-1 tool-info-btn wk-skeleton-info-btn"
+                    data-info-url="{% url 'tool_info' tool.pk %}"
+                    data-form-url="{% url 'tool_form' tool.pk %}"
+                    data-tool-name="{{ tool.name }}"
+                    data-tool-version="{{ tool.version }}"
+                    title="Tool information"
+                    aria-label="Tool information for {{ tool.name }}">
+              <i class="bi bi-info-circle-fill"></i>
+            </button>
+          </div>
+          <div class="card-body">
+            {% with flag=tool.toolflag_set.first %}
+            {% if flag %}<div class="wk-skeleton-category">{{ flag }}</div>{% endif %}
+            {% endwith %}
+            <div>{{ tool.description }}</div>
+          </div>
+        </div>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
 </div>
