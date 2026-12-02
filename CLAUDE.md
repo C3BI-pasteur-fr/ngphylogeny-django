@@ -19,7 +19,7 @@ Stack: Python 3.13, Django 6.1, Celery 5 + Redis.
 ```bash
 # Install deps (setuptools needed when building uwsgi from sdist on Python 3.12+)
 pip install setuptools
-pip install -r requirement.txt
+pip install -r requirements.txt
 
 # Local dev DB: sqlite unless NGPHYLO_DATABASE_HOST is set (see settings/local.py)
 python manage.py makemigrations   # migrations are NOT committed to git - see below
@@ -192,7 +192,11 @@ against.
 - `django-crispy-forms>=2.0` uses the separate `crispy-bootstrap5`
   package (`INSTALLED_APPS` + `CRISPY_ALLOWED_TEMPLATE_PACKS = "bootstrap5"`).
 - `uwsgi==2.0.31` needs `setuptools` installed before `pip install -r
-  requirement.txt` when building its sdist on Python 3.12+.
+  requirements.txt` when building its sdist on Python 3.12+.
+- Renamed `requirement.txt` → `requirements.txt` (2026-12-02) so GitHub's
+  dependency graph / Dependabot tracks our actual Python dependencies
+  instead of leaving stale alerts frozen against the unrecognized singular
+  filename.
 
 ### Docker
 

@@ -638,7 +638,7 @@ def _histogram_bins(values, max_bins=30):
     Chart.js has no built-in histogram type, and this avoids depending on
     numpy being importable at runtime for one bucket count (it's only
     ever present here as biopython's own build-time dependency - see
-    requirement.txt - not a real runtime dependency of this app).
+    requirements.txt - not a real runtime dependency of this app).
     """
     lo, hi = min(values), max(values)
     if lo == hi:

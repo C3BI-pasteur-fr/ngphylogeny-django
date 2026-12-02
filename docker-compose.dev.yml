@@ -17,10 +17,10 @@
 #   docker compose -f docker-compose.standalone.yml -f docker-compose.dev.yml up -d
 #   docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d
 #
-# Build once first so dependencies (requirement.txt) are actually
+# Build once first so dependencies (requirements.txt) are actually
 # installed into the image - this override only replaces the application
 # code layer, not the Python environment. Re-`--build` only when
-# requirement.txt itself changes, not for ordinary code edits.
+# requirements.txt itself changes, not for ordinary code edits.
 services:
   web:
     volumes:

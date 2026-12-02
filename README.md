@@ -23,7 +23,7 @@ conda activate ngphylo
 
 ```
 pip install setuptools
-pip install -r requirement.txt
+pip install -r requirements.txt
 apt-get install redis-server # Ubuntu / Debian
 ```
 

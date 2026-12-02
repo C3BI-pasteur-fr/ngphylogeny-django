@@ -16,11 +16,11 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends libpq-dev postgresql-client libmagic1 \
     && rm -rf /var/lib/apt/lists/*
 
-COPY requirement.txt .
+COPY requirements.txt .
 # setuptools provides distutils/packaging hooks needed to build uwsgi's
 # sdist on Python 3.12+.
 RUN pip install --no-cache-dir setuptools \
-    && pip install --no-cache-dir -r requirement.txt
+    && pip install --no-cache-dir -r requirements.txt
 
 COPY . .
 

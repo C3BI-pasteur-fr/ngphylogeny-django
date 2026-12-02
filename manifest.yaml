@@ -176,7 +176,7 @@ spec:
         - name: web
           image: ${CI_REGISTRY_IMAGE}:${CI_COMMIT_REF_SLUG}
           imagePullPolicy: Always
-          # uwsgi (already a dependency - see requirement.txt), not
+          # uwsgi (already a dependency - see requirements.txt), not
           # `manage.py runserver` (Django's dev server, what
           # docker-compose.yml uses for local/IFB-Cloud-VM deployment) -
           # this is the one place across every existing deployment of
