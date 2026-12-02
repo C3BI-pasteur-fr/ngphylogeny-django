@@ -232,11 +232,11 @@ header.pagehead h1 {
 }
 .miniworkflow .card {
     top: 0;
-    width: 120px;
+    width: 108px;
 }
 
 .miniworkflow .bi-arrow-right {
-    font-size: 20px;
+    font-size: 18px;
     color: #446cb3;
     padding: 2px;
 }
@@ -310,21 +310,70 @@ textarea {
 
 }
 
-#mini-wk .col-md-2:first-child {
-    padding-top: 6%;
+.wk-skeleton-row {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    gap: 6px;
+    overflow-x: auto;
+    padding: 6px 0;
 }
 
-div[id*='wk-display'] {
-    padding: 0;
+.wk-skeleton-slot {
+    flex: none;
 }
 
-div[id*='wk-display']:before {
-    content: '\2192';
-    float: left;
-    font-size: 28px;
-    color: #555;
-    margin-top: 50%;
-    margin-left: -15px;
+.wk-skeleton-step {
+    align-items: center;
+    gap: 6px;
+    height: 100%;
+}
+
+.wk-skeleton-arrow {
+    font-size: 22px;
+    color: #446cb3;
+    flex: none;
+    line-height: 1;
+}
+
+.wk-skeleton-card {
+    width: 165px;
+    height: 100%;
+    font-size: 12px;
+    color: #212529;
+    background: #fff;
+    text-align: left;
+}
+
+.wk-skeleton-input .wk-skeleton-card {
+    width: 100px;
+    text-align: center;
+}
+
+.wk-skeleton-card .card-header {
+    padding: 6px 8px;
+    font-weight: 600;
+    font-size: 13px;
+    color: #1b3a57;
+    gap: 6px;
+}
+
+.wk-skeleton-title {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.wk-skeleton-card .card-header .btn-close {
+    font-size: 10px;
+    padding: 2px;
+    flex: none;
+}
+
+.wk-skeleton-card .card-body {
+    padding: 8px;
+    font-size: 12px;
+    line-height: 1.35;
+    color: #333;
 }
 
 table .card-body {

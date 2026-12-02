@@ -1,5 +1,32 @@
 {% extends "base_site.html" %}
 {% load static %}
+{% block stylesheet %}
+<link rel="stylesheet" type="text/css" href="{% static 'css/biblio.css' %}"/>
+<style>
+  .tool-info-modal-dl dt {
+    color: #5a6577;
+    font-size: 12px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+  }
+  .tool-info-modal-dl dd {
+    margin-bottom: 10px;
+    word-break: break-word;
+  }
+  .tool-info-section-title {
+    font-size: 13px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: #2c3e50;
+    border-bottom: 1px solid #e9ecf1;
+    padding-bottom: 4px;
+    margin-top: 16px;
+    margin-bottom: 10px;
+  }
+</style>
+{% endblock %}
 {% block title %}Available tools{% endblock %}
 {% block content %}
 <div class="row">
@@ -28,12 +55,20 @@
             {% for tool in flag.list|dictsort:"name" %}
             <tr class="">
                 <td></td>
-                <td><a class="btn btn-toolbar" href="{%  url 'tool_detail' tool.pk %}">
-                    <i class="bi bi-info-circle-fill"></i></a>
-                </td>
-                <td><a class="btn btn-toolbar btn-sm" href="{%  url 'tool_form' tool.pk %}">{{ tool.name }}</a></td>
                 <td>
-		  <a class="btn btn-toolbar btn-sm" href="{%  url 'tool_form' tool.pk %}">
+                    <button type="button"
+                            class="btn btn-toolbar tool-info-btn"
+                            data-info-url="{% url 'tool_info' tool.pk %}"
+                            data-form-url="{% url 'tool_form' tool.pk %}"
+                            data-tool-name="{{ tool.name }}"
+                            data-tool-version="{{ tool.version }}"
+                            title="Tool information">
+                        <i class="bi bi-info-circle-fill text-primary"></i>
+                    </button>
+                </td>
+                <td><a class="btn btn-toolbar btn-sm" href="{% url 'tool_form' tool.pk %}">{{ tool.name }}</a></td>
+                <td>
+		  <a class="btn btn-toolbar btn-sm" href="{% url 'tool_form' tool.pk %}">
 		    <span class="badge text-bg-secondary">{{ tool.version }}</span>
 		  </a>
 		</td>
@@ -43,4 +78,234 @@
         </table>
     </div>
 </div>
+
+<div class="modal fade" id="toolInfoModal" tabindex="-1" aria-labelledby="toolInfoModalTitle" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header bg-light">
+        <h5 class="modal-title d-flex align-items-center gap-2" id="toolInfoModalTitle">
+          <span id="toolInfoName"></span>
+          <span id="toolInfoVersion" class="badge text-bg-secondary"></span>
+        </h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body" id="toolInfoBody">
+        <div class="text-center py-4">
+          <div class="spinner-border text-primary" role="status">
+            <span class="visually-hidden">Loading...</span>
+          </div>
+          <p class="text-muted mt-2 mb-0">Loading tool metadata...</p>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>
+        <a href="#" id="toolInfoRunLink" class="btn btn-primary">
+          <i class="bi bi-play-fill"></i> Run tool
+        </a>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+$(function () {
+    var infoCache = {};
+    var modalEl = document.getElementById('toolInfoModal');
+    var $body = $('#toolInfoBody');
+
+    function isSafeHttpUrl(url) {
+        return typeof url === 'string' && /^https?:\/\//i.test(url);
+    }
+
+    function addRow($dl, label, valueEl) {
+        $dl.append($('<dt class="col-sm-3"></dt>').text(label));
+        var $dd = $('<dd class="col-sm-9"></dd>');
+        if (typeof valueEl === 'string') {
+            $dd.text(valueEl);
+        } else {
+            $dd.append(valueEl);
+        }
+        $dl.append($dd);
+    }
+
+    function renderToolInfo(data) {
+        $body.empty();
+        $('#toolInfoName').text(data.name || '');
+        $('#toolInfoVersion').text(data.version || '').toggle(Boolean(data.version));
+        $('#toolInfoRunLink').attr('href', data.form_url || '#');
+
+        if (data.description) {
+            $body.append($('<p class="lead fs-6 mb-2"></p>').text(data.description));
+        }
+
+        if (data.categories && data.categories.length) {
+            var $cats = $('<div class="mb-3 d-flex flex-wrap gap-1"></div>');
+            data.categories.forEach(function (c) {
+                $cats.append($('<span class="badge text-bg-info"></span>').text(c));
+            });
+            $body.append($cats);
+        }
+
+        // Galaxy & ToolShed details
+        $body.append($('<div class="tool-info-section-title"></div>').text('Galaxy & Tool Identifiers'));
+        var $dl = $('<dl class="row tool-info-modal-dl mb-2"></dl>');
+        addRow($dl, 'Name', data.name || '');
+        addRow($dl, 'Version', data.version || '—');
+        addRow($dl, 'Galaxy ID', $('<code></code>').text(data.id_galaxy || ''));
+        if (data.toolshed) {
+            var shedText = data.toolshed + (data.toolshed_revision ? ' (rev ' + data.toolshed_revision + ')' : '');
+            addRow($dl, 'ToolShed', $('<code></code>').text(shedText));
+        }
+        $body.append($dl);
+
+        // Inputs / Outputs
+        if ((data.inputs && data.inputs.length) || (data.outputs && data.outputs.length)) {
+            $body.append($('<div class="tool-info-section-title"></div>').text('Inputs & Outputs'));
+            var $ioDl = $('<dl class="row tool-info-modal-dl mb-2"></dl>');
+            if (data.inputs && data.inputs.length) {
+                var $inList = $('<div class="d-flex flex-wrap gap-2"></div>');
+                data.inputs.forEach(function (inp) {
+                    var extStr = inp.extensions && inp.extensions.length ? ' (' + inp.extensions.join(', ') + ')' : '';
+                    $inList.append($('<span class="badge text-bg-light border text-dark"></span>').text(inp.name + extStr));
+                });
+                addRow($ioDl, 'Inputs', $inList);
+            }
+            if (data.outputs && data.outputs.length) {
+                var $outList = $('<div class="d-flex flex-wrap gap-2"></div>');
+                data.outputs.forEach(function (out) {
+                    var extStr = out.extension ? ' (' + out.extension + ')' : '';
+                    $outList.append($('<span class="badge text-bg-light border text-dark"></span>').text(out.name + extStr));
+                });
+                addRow($ioDl, 'Outputs', $outList);
+            }
+            $body.append($ioDl);
+        }
+
+        // Limits
+        var limits = data.limits || {};
+        var limitItems = [];
+        if (limits.max_nbseq) limitItems.push('Max sequences: ' + limits.max_nbseq);
+        if (limits.max_boot) limitItems.push('Max bootstrap replicates: ' + limits.max_boot);
+        if (limits.max_length_x_nbseq) limitItems.push('Max sequences × length: ' + limits.max_length_x_nbseq.toLocaleString());
+        if (limits.aa_scale_factor) limitItems.push('Protein scaling divisor: ÷' + limits.aa_scale_factor);
+        if (limitItems.length) {
+            $body.append($('<div class="tool-info-section-title"></div>').text('Server Limits'));
+            var $ul = $('<ul class="mb-2"></ul>');
+            limitItems.forEach(function (txt) {
+                $ul.append($('<li></li>').text(txt));
+            });
+            $body.append($ul);
+        }
+
+        // bio.tools section
+        if (data.biotools) {
+            var bt = data.biotools;
+            $body.append($('<div class="tool-info-section-title"></div>').text('bio.tools Information'));
+            var $btDl = $('<dl class="row tool-info-modal-dl mb-2"></dl>');
+            if (isSafeHttpUrl(bt.url)) {
+                var $btLink = $('<a target="_blank" rel="noopener noreferrer"></a>')
+                    .attr('href', bt.url)
+                    .append($('<span class="badge text-bg-primary me-1"></span>').text('bio.tools/' + bt.id))
+                    .append($('<i class="bi bi-box-arrow-up-right small"></i>'));
+                addRow($btDl, 'bio.tools ID', $btLink);
+            }
+            if (bt.description && bt.description !== data.description) {
+                addRow($btDl, 'Summary', bt.description);
+            }
+            if (isSafeHttpUrl(bt.homepage)) {
+                addRow($btDl, 'Homepage', $('<a target="_blank" rel="noopener noreferrer"></a>').attr('href', bt.homepage).text(bt.homepage));
+            }
+            if (bt.license) {
+                addRow($btDl, 'License', bt.license);
+            }
+            if (bt.maturity) {
+                addRow($btDl, 'Maturity', bt.maturity);
+            }
+            if (bt.topics && bt.topics.length) {
+                var $topics = $('<div class="d-flex flex-wrap gap-1"></div>');
+                bt.topics.forEach(function (t) {
+                    if (isSafeHttpUrl(t.uri)) {
+                        $topics.append($('<a class="badge text-bg-secondary text-decoration-none" target="_blank" rel="noopener noreferrer"></a>').attr('href', t.uri).text(t.term));
+                    } else {
+                        $topics.append($('<span class="badge text-bg-secondary"></span>').text(t.term));
+                    }
+                });
+                addRow($btDl, 'Topics', $topics);
+            }
+            if (bt.operations && bt.operations.length) {
+                var $ops = $('<div class="d-flex flex-wrap gap-1"></div>');
+                bt.operations.forEach(function (op) {
+                    if (isSafeHttpUrl(op.uri)) {
+                        $ops.append($('<a class="badge text-bg-light border text-dark text-decoration-none" target="_blank" rel="noopener noreferrer"></a>').attr('href', op.uri).text(op.term));
+                    } else {
+                        $ops.append($('<span class="badge text-bg-light border text-dark"></span>').text(op.term));
+                    }
+                });
+                addRow($btDl, 'Operations', $ops);
+            }
+            if (bt.documentation && bt.documentation.length) {
+                var $docs = $('<ul class="list-unstyled mb-0"></ul>');
+                bt.documentation.forEach(function (doc) {
+                    if (isSafeHttpUrl(doc.url)) {
+                        var $li = $('<li></li>');
+                        $li.append($('<a target="_blank" rel="noopener noreferrer"></a>').attr('href', doc.url).text(doc.label + ': ' + doc.url));
+                        $docs.append($li);
+                    }
+                });
+                if ($docs.children().length) {
+                    addRow($btDl, 'Documentation', $docs);
+                }
+            }
+            $body.append($btDl);
+        }
+
+        // Citations
+        if (data.citations && data.citations.length) {
+            $body.append($('<div class="tool-info-section-title"></div>').text('References to Cite'));
+            var $article = $('<article id="publications" class="list"></article>');
+            var $pubList = $('<ul class="pubs"></ul>');
+            data.citations.forEach(function (c) {
+                $pubList.append($('<li></li>').html(c));
+            });
+            $article.append($pubList);
+            $body.append($article);
+        }
+    }
+
+    $('.tool-info-btn').on('click', function () {
+        var $btn = $(this);
+        var infoUrl = $btn.data('info-url');
+        var formUrl = $btn.data('form-url');
+        $('#toolInfoName').text($btn.data('tool-name') || '');
+        $('#toolInfoVersion').text($btn.data('tool-version') || '');
+        $('#toolInfoRunLink').attr('href', formUrl || '#');
+
+        var modal = bootstrap.Modal.getOrCreateInstance(modalEl);
+        modal.show();
+
+        if (infoCache[infoUrl]) {
+            renderToolInfo(infoCache[infoUrl]);
+            return;
+        }
+
+        $body.html(
+            '<div class="text-center py-4">' +
+            '<div class="spinner-border text-primary" role="status">' +
+            '<span class="visually-hidden">Loading...</span></div>' +
+            '<p class="text-muted mt-2 mb-0">Loading tool metadata...</p></div>'
+        );
+
+        $.getJSON(infoUrl)
+            .done(function (data) {
+                infoCache[infoUrl] = data;
+                renderToolInfo(data);
+            })
+            .fail(function () {
+                $body.empty().append(
+                    $('<div class="alert alert-danger mb-0"></div>').text('Could not load tool information. Please try again.')
+                );
+            });
+    });
+});
+</script>
 {% endblock %}

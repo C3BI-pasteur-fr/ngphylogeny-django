@@ -553,3 +553,123 @@ class GetToolNameViewTest(TestCase):
         show_tool.assert_not_called()
         self.assertEqual(response.status_code, 200)
         self.assertIn(b'Local MyTool', response.content)
+
+
+class ToolBioToolsAndInfoModalTest(TestCase):
+    """
+    Tests for tools.biotools candidate/cache lookup and the /tools/
+    information modal JSON endpoint (tools.views.tool_info_json).
+    """
+
+    def setUp(self):
+        from django.core.cache import cache
+        cache.clear()
+        with patch('galaxy.models.requests.get',
+                   return_value=Mock(status_code=200,
+                                      json=lambda: {'version_major': '25.1'})):
+            self.server = Server.objects.create(
+                url='http://fake-galaxy.example.org', current=True)
+        user = User.objects.create_user('admin_bt')
+        GalaxyUser.objects.create(
+            user=user, galaxy_server=self.server, api_key='fakekey',
+            anonymous=True)
+        with patch('tools.models.requests.get',
+                   return_value=Mock(status_code=200, json=lambda: {
+                       'id': 'toolshed.pasteur.fr/repos/fmareuil/phyml/phyml/3.3_1',
+                       'name': 'PhyML', 'version': '3.3_1',
+                       'description': 'Phylogenetic tree inference',
+                       'tool_shed_repository': {
+                           'tool_shed': 'toolshed.pasteur.fr',
+                           'changeset_revision': 'fefc49ea02f0',
+                       },
+                       'inputs': [
+                           {'name': 'input_align', 'type': 'data',
+                            'extensions': ['phylip'], 'edam': {'edam_formats': ['format_1997']}},
+                       ],
+                       'outputs': [
+                           {'name': 'output_tree', 'format': 'nhx', 'edam_format': 'format_1910'},
+                       ],
+                   })):
+            self.tool = Tool.objects.create(
+                galaxy_server=self.server,
+                id_galaxy='toolshed.pasteur.fr/repos/fmareuil/phyml/phyml/3.3_1',
+                name='PhyML',
+                description='Phylogenetic tree inference',
+                version='3.3_1',
+                visible=True,
+                max_nbseq=150,
+                max_boot=100,
+                aa_scale_factor=2,
+            )
+        flag = ToolFlag.objects.create(name='tree', verbose_name='Tree Inference', rank=0)
+        flag.tool.add(self.tool)
+
+    def test_biotools_candidates_prioritize_xrefs_and_strip_shaman_suffix(self):
+        from tools.biotools import biotools_candidates, extract_galaxy_biotools_xrefs
+        xrefs = extract_galaxy_biotools_xrefs({
+            'xrefs': [{'reftype': 'bio.tools', 'value': 'pybdei'}, {'type': 'other', 'value': 'x'}]
+        })
+        self.assertEqual(xrefs, ['pybdei'])
+        cands = biotools_candidates(
+            'alienTrimmer',
+            'toolshed.pasteur.fr/repos/fmareuil/shaman_tools/alienTrimmer_shaman/2.0',
+            galaxy_xrefs=['explicit_id'],
+        )
+        self.assertEqual(cands[0], 'explicit_id')
+        self.assertIn('alientrimmer', cands)
+        self.assertNotIn('shaman_tools', cands)
+
+    def test_tool_info_json_returns_local_and_biotools_metadata_and_caches(self):
+        biotools_resp = Mock(status_code=200, json=lambda: {
+            'biotoolsID': 'phyml',
+            'name': 'PhyML',
+            'description': 'Maximum likelihood phylogenies.',
+            'homepage': 'https://www.atgc-montpellier.fr/phyml/',
+            'license': 'GPL-2.0',
+            'maturity': 'Mature',
+            'topic': [{'term': 'Phylogenetics', 'uri': 'http://edamontology.org/topic_3293'}],
+            'function': [{'operation': [{'term': 'Phylogenetic tree generation', 'uri': 'http://edamontology.org/operation_0323'}]}],
+            'documentation': [{'url': 'https://www.atgc-montpellier.fr/phyml/usersguide.php', 'type': ['User manual']}],
+        })
+        with patch('bioblend.galaxy.tools.ToolClient.show_tool',
+                   return_value={'xrefs': [{'reftype': 'bio.tools', 'value': 'phyml'}]}), \
+             patch('tools.biotools.requests.get', return_value=biotools_resp) as bt_get:
+            resp = self.client.get(reverse('tool_info', kwargs={'pk': self.tool.pk}))
+            self.assertEqual(resp.status_code, 200)
+            payload = resp.json()
+            self.assertEqual(payload['name'], 'PhyML')
+            self.assertEqual(payload['version'], '3.3_1')
+            self.assertEqual(payload['id_galaxy'], self.tool.id_galaxy)
+            self.assertEqual(payload['toolshed'], 'toolshed.pasteur.fr')
+            self.assertEqual(payload['toolshed_revision'], 'fefc49ea02f0')
+            self.assertEqual(payload['categories'], ['Tree Inference'])
+            self.assertEqual(payload['limits']['max_nbseq'], 150)
+            self.assertEqual(payload['limits']['max_boot'], 100)
+            self.assertEqual(payload['limits']['aa_scale_factor'], 2)
+            self.assertEqual(payload['biotools']['id'], 'phyml')
+            self.assertEqual(payload['biotools']['url'], 'https://bio.tools/phyml')
+            self.assertEqual(payload['biotools']['license'], 'GPL-2.0')
+            self.assertEqual(payload['biotools']['topics'][0]['term'], 'Phylogenetics')
+            self.assertEqual(bt_get.call_count, 1)
+
+            # Second request serves bio.tools from Django cache without re-fetching
+            resp2 = self.client.get(reverse('tool_info', kwargs={'pk': self.tool.pk}))
+            self.assertEqual(resp2.status_code, 200)
+            self.assertEqual(bt_get.call_count, 1)
+
+    def test_tool_info_json_degrades_cleanly_when_galaxy_and_biotools_fail(self):
+        import requests as req
+        with patch('bioblend.galaxy.tools.ToolClient.show_tool', side_effect=RuntimeError('down')), \
+             patch('tools.biotools.requests.get', side_effect=req.exceptions.Timeout('timeout')):
+            resp = self.client.get(reverse('tool_info', kwargs={'pk': self.tool.pk}))
+        self.assertEqual(resp.status_code, 200)
+        payload = resp.json()
+        self.assertEqual(payload['name'], 'PhyML')
+        self.assertIsNone(payload['biotools'])
+
+    def test_tool_list_renders_modal_button_instead_of_detail_page_link(self):
+        resp = self.client.get(reverse('tools'))
+        self.assertEqual(resp.status_code, 200)
+        html = resp.content.decode()
+        self.assertIn('id="toolInfoModal"', html)
+        self.assertIn('data-info-url="%s"' % reverse('tool_info', kwargs={'pk': self.tool.pk}), html)

@@ -1,7 +1,8 @@
-<table id="{{ workflow.slug }}" class="table-responsive miniworkflow"
-       {% if not forloop.first %}style="display:none;" {% endif %}>
+<div id="{{ workflow.slug }}" class="table-responsive miniworkflow"
+     {% if not forloop.first %}style="display:none;" {% endif %}>
+<table>
     <tr>
-        <td class="d-inline-block">
+        <td class="align-top">
             <div class="card {% if steps_current == '0' %}border-info{% endif %}">
                 <div class="card-header {% if steps_current == '0' %}bg-info-subtle{% endif %}">Input data</div>
                 <div class="card-body">
@@ -9,11 +10,11 @@
                 </div>
             </div>
         </td>
-        <td class="d-inline-block align-middle text-center">
+        <td class="align-middle text-center">
             <i class="bi bi-arrow-right"></i>
         </td>
         {% for step, tool in workflow.detail %}
-            <td class="d-inline-block">
+            <td class="align-top">
                 <div class="card {% if steps_current == forloop.counter|stringformat:'i' %}border-info{% endif %}">
                     <div class="card-header {% if steps_current == forloop.counter|stringformat:'i' %}bg-info-subtle{% endif %}">{{ tool.toolflag_set.first|default_if_none:"" }}</div>
                     <div class="card-body">
@@ -31,10 +32,11 @@
                 </div>
             </td>
             {% if not forloop.last %}
-                <td class="d-inline-block align-middle text-center">
+                <td class="align-middle text-center">
                     <i class="bi bi-arrow-right"></i>
                 </td>
             {% endif %}
         {% endfor %}
     </tr>
 </table>
+</div>

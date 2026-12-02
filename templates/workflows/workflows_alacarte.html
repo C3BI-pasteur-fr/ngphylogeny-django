@@ -5,20 +5,20 @@
     <script>
         function deselect_tool(radio) {
             $(radio).prop('checked', false);
-            $(radio).parent().removeClass('active btn-info');
+            $(radio).parent().removeClass('active btn-primary text-white').addClass('btn-outline-secondary');
             $('#' + $(radio).attr('data-target')).hide().empty();
         }
 
         $(function () {
             $('input:radio:checked').each(function () {
-                $('#' + $(this).attr('data-target')).show().empty().append($('#' + $(this).attr('data-panel')).clone().show());
-                $(this).parent().addClass('active btn-info');
+                $('#' + $(this).attr('data-target')).show().empty().append($('#' + $(this).attr('data-panel')).clone().css('display', 'flex'));
+                $(this).parent().removeClass('btn-outline-secondary').addClass('active btn-primary text-white');
             });
             $('input:radio').change(function () {
-                $('input:radio').parent().removeClass('active btn-info');
-                $('input:radio:checked').parent().addClass('active btn-info');
+                $('input:radio').parent().removeClass('active btn-primary text-white').addClass('btn-outline-secondary');
+                $('input:radio:checked').parent().removeClass('btn-outline-secondary').addClass('active btn-primary text-white');
                 if ($(this).is(':checked')) {
-                    $('#' + $(this).attr('data-target')).show().empty().append($('#' + $(this).attr('data-panel')).clone().show());
+                    $('#' + $(this).attr('data-target')).show().empty().append($('#' + $(this).attr('data-panel')).clone().css('display', 'flex'));
                 }
             });
             // Radio buttons can't be unchecked by clicking them again
@@ -45,7 +45,7 @@
     </script>
     <script>
         function remove_panel(obj) {
-            var panel_id = $(obj).parent().attr('id');
+            var panel_id = $(obj).closest('[id^="toolbox-"]').attr('id');
             deselect_tool($('[data-panel="' + panel_id + '"]'));
         }
     </script>
@@ -102,12 +102,18 @@
                            data-panel="toolbox-{{ tool.pk }}"
                            data-target="wk-display-{{ step.step }}">
                     {# tool panel #}
-                    <div id="toolbox-{{ tool.pk }}" class="alert p-1 mb-0" style="display:none;">
-                        <button type="button" class="btn-close float-end"
-                                aria-label="Close"
-                                onclick="remove_panel(this);"></button>
-                        <input name="{{ e.flag.name }}" value="{{ tool.pk }}" hidden/>
-                        {% include 'tools/tool_panel.html' %}
+                    <div id="toolbox-{{ tool.pk }}" class="wk-skeleton-step" style="display:none;">
+                        <span class="wk-skeleton-arrow" aria-hidden="true">&rarr;</span>
+                        <div class="card border-info wk-skeleton-card">
+                            <div class="card-header bg-info-subtle d-flex justify-content-between align-items-center">
+                                <span class="wk-skeleton-title">{{ tool.name }}</span>
+                                <button type="button" class="btn-close"
+                                        aria-label="Close"
+                                        onclick="remove_panel(this);"></button>
+                            </div>
+                            <div class="card-body">{{ tool.description }}</div>
+                            <input name="{{ e.flag.name }}" value="{{ tool.pk }}" hidden/>
+                        </div>
                     </div>
                     {# end tool panel #}
                     {{ tool.name }}
@@ -133,17 +139,15 @@
         <form id="wkform" action="" method="post">
             {% csrf_token %}
             <input name=wkname type="hidden" value="">
-            <div id="mini-wk" class="row">
-                <div class="col-md-2">
-                    <div class="card border-info">
-                        <div class="card-header bg-info-subtle"></div>
-                        <div class="card-body">Input</div>
-                        <div class="card-footer">
-                        </div>
+            <div id="mini-wk" class="wk-skeleton-row">
+                <div class="wk-skeleton-input">
+                    <div class="card border-info wk-skeleton-card">
+                        <div class="card-header bg-info-subtle">Input</div>
+                        <div class="card-body">Sequences</div>
                     </div>
                 </div>
                 {% for step in workflow|dictsort:"step" %}
-                <div id='wk-display-{{ step.step }}' class="col-md-2" style="display:none"></div>
+                <div id='wk-display-{{ step.step }}' class="wk-skeleton-slot" style="display:none"></div>
                 {% endfor %}
             </div>
         </form>

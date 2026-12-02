@@ -6,16 +6,17 @@ import tempfile
 
 import requests
 from bioblend.galaxy.tools.inputs import inputs
-from django.urls import reverse_lazy
+from django.urls import reverse, reverse_lazy
 from django.forms import ValidationError
-from django.http import HttpResponse
+from django.http import HttpResponse, JsonResponse
 from django.shortcuts import render, get_object_or_404, redirect
 from django.views.generic import DetailView, ListView
 from bioblend.galaxyclient import ConnectionError
 from django.db.utils import OperationalError
 
-from galaxy.decorator import connection_galaxy
+from galaxy.decorator import connection_galaxy, galaxy_connection
 from workspace.views import create_history, delete_history
+from .biotools import extract_galaxy_biotools_xrefs, fetch_biotools_info
 from .forms import ToolForm
 from .models import Tool, ToolFieldWhiteList, ToolFlag
 from workspace.tasks import initializeworkspacejob
@@ -52,6 +53,91 @@ class ToolListView(ListView):
 
 class ToolDetailView(DetailView):
     queryset = Tool.objects.filter(galaxy_server__current=True, visible=True)
+
+
+def _format_extensions(raw):
+    if not raw:
+        return []
+    if isinstance(raw, (list, tuple)):
+        return [str(x) for x in raw if x]
+    try:
+        parsed = ast.literal_eval(raw)
+        if isinstance(parsed, (list, tuple)):
+            return [str(x) for x in parsed if x]
+    except (ValueError, SyntaxError):
+        pass
+    return [str(raw)]
+
+
+def tool_info_json(request, pk):
+    """
+    Return rich metadata for a single visible Tool as JSON for the /tools/
+    information modal: local DB fields, I/O extensions, execution limits,
+    citations, plus best-effort Galaxy xrefs and bio.tools metadata.
+    """
+    tool = get_object_or_404(
+        Tool.objects.filter(galaxy_server__current=True, visible=True)
+        .prefetch_related(
+            'toolflag_set', 'citation_set',
+            'toolinputdata_set', 'tooloutputdata_set',
+        ),
+        pk=pk,
+    )
+
+    galaxy_xrefs = []
+    try:
+        gi = galaxy_connection()
+        if gi is not None:
+            tool_json = gi.tools.show_tool(tool_id=tool.id_galaxy)
+            galaxy_xrefs = extract_galaxy_biotools_xrefs(tool_json)
+    except Exception:
+        # Galaxy being unreachable or unconfigured must never break the
+        # local tool info modal.
+        pass
+
+    biotools = fetch_biotools_info(tool, galaxy_xrefs=galaxy_xrefs)
+
+    inputs_data = [
+        {
+            'name': inp.name,
+            'extensions': _format_extensions(inp.extensions),
+        }
+        for inp in tool.toolinputdata_set.all()
+    ]
+    outputs_data = [
+        {
+            'name': out.name,
+            'extension': out.extension or '',
+        }
+        for out in tool.tooloutputdata_set.all()
+    ]
+
+    limits = {}
+    if tool.max_nbseq > 0:
+        limits['max_nbseq'] = tool.max_nbseq
+    if tool.max_boot > 0:
+        limits['max_boot'] = tool.max_boot
+    if tool.max_length_x_nbseq > 0:
+        limits['max_length_x_nbseq'] = tool.max_length_x_nbseq
+    if tool.aa_scale_factor > 1 and limits:
+        limits['aa_scale_factor'] = tool.aa_scale_factor
+
+    return JsonResponse({
+        'id': tool.pk,
+        'name': tool.name,
+        'version': tool.version,
+        'description': tool.description,
+        'id_galaxy': tool.id_galaxy,
+        'toolshed': tool.toolshed or '',
+        'toolshed_revision': tool.toolshed_revision or '',
+        'categories': [f.verbose_name for f in tool.toolflag_set.all()],
+        'inputs': inputs_data,
+        'outputs': outputs_data,
+        'limits': limits,
+        'citations': tool.citations,
+        'form_url': reverse('tool_form', kwargs={'pk': tool.pk}),
+        'biotools': biotools,
+    })
 
 
 @connection_galaxy
