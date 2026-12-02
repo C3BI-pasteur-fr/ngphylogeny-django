@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="BLAST Homolog Search">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#eef3f8" stroke="#cbd5e1" stroke-width="1.5"/>
+  <!-- Sequence hit bars -->
+  <rect x="11" y="17" width="32" height="4.5" rx="2.2" fill="#3b6998"/>
+  <rect x="11" y="26" width="24" height="4.5" rx="2.2" fill="#2a8f7a"/>
+  <rect x="11" y="35" width="28" height="4.5" rx="2.2" fill="#d98a3c"/>
+  <rect x="11" y="44" width="18" height="4.5" rx="2.2" fill="#94a3b8"/>
+  <!-- Magnifying glass -->
+  <circle cx="41" cy="36" r="9.5" fill="#ffffff" stroke="#2c3e50" stroke-width="2.6"/>
+  <circle cx="41" cy="36" r="5" fill="#eef3f8"/>
+  <line x1="48" y1="43" x2="54" y2="49" stroke="#2c3e50" stroke-width="3.2" stroke-linecap="round"/>
+</svg>

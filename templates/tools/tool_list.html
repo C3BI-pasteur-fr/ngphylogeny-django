@@ -1,55 +1,152 @@
 {% extends "base_site.html" %}
 {% load static %}
-{% block title %}Available tools{% endblock %}
-{% block content %}
-<div class="row">
-    <div class="col-md-2"></div>
-    <div class="col-md-8">
-        <table class="table table-hover">
-            <thead>
-            <tr>
-                <th class="col-md-1"></th>
-                <th>
-                    Info
-                </th>
-                <th>
-                    Tool
-                </th>
-                <th>
-                    Version
-                </th>
-            </tr>
-            </thead>
-            {% regroup tool_list|dictsort:"first_flag.verbose_name" by first_flag as tool_groups %}
+{% block title %}
+    Available Tools
+    <span class="small text-muted">Run individual phylogenetic tools directly</span>
+{% endblock %}
+{% block xl-content %}
+{% regroup tool_list|dictsort:"first_flag.verbose_name" by first_flag as tool_groups %}
+<div class="tools-page mt-3">
+    <p class="text-muted mb-3">
+        Browse standalone tools by category, click <i class="bi bi-info-circle-fill" style="color: var(--ngp-primary);"></i> to inspect documentation and citations, or launch a tool directly with your data.
+    </p>
+
+    <div class="tools-toolbar mb-3">
+        <div class="tools-filter-pills" role="group" aria-label="Filter tools by category">
+            <button type="button" class="tools-filter-pill is-active" data-category="all">
+                All <span class="tools-pill-count">{{ tool_list|length }}</span>
+            </button>
             {% for flag in tool_groups %}
-            <tr>
-                <td class="table-secondary" colspan="4"><span class="h5">{{flag.grouper}}</span></td>
-            </tr>
+            <button type="button" class="tools-filter-pill" data-category="{{ flag.grouper.name|default:'other' }}">
+                {{ flag.grouper }}
+                <span class="tools-pill-count">{{ flag.list|length }}</span>
+            </button>
+            {% endfor %}
+        </div>
+        <div class="input-group input-group-sm tools-search-wrap">
+            <span class="input-group-text"><i class="bi bi-search"></i></span>
+            <input id="tools-search-input" type="search" class="form-control"
+                   placeholder="Search tools..." aria-label="Search tools">
+        </div>
+    </div>
+
+    {% for flag in tool_groups %}
+    <section class="tools-category-section mb-3" data-category="{{ flag.grouper.name|default:'other' }}">
+        <div class="tools-category-header">
+            {% with code=flag.grouper.name %}
+            {% if code == 'algn' or code == 'clean' or code == 'tree' or code == 'model' or code == 'visu' or code == 'conve' or code == 'boot' %}
+            <img class="tools-category-icon"
+                 src="{% static 'images/wmaker/' %}{{ code }}.svg"
+                 alt="{{ flag.grouper }}" width="28" height="28">
+            {% else %}
+            <span class="tools-category-icon-fallback" aria-hidden="true">
+                <i class="bi bi-wrench-adjustable"></i>
+            </span>
+            {% endif %}
+            {% endwith %}
+            <h4 class="tools-category-title mb-0">{{ flag.grouper }}</h4>
+            <span class="badge text-bg-light border text-muted fw-normal tools-category-count">
+                {{ flag.list|length }} tool{{ flag.list|length|pluralize }}
+            </span>
+        </div>
+
+        <div class="tools-card-grid">
             {% for tool in flag.list|dictsort:"name" %}
-            <tr class="">
-                <td></td>
-                <td>
+            <div class="tools-card"
+                 data-search="{{ tool.name|lower }} {{ tool.version|lower }} {{ tool.description|lower }} {{ flag.grouper|lower }}">
+                <div class="tools-card-header">
+                    <div class="tools-card-title-row">
+                        <a class="tools-card-name" href="{% url 'tool_form' tool.pk %}">{{ tool.name }}</a>
+                        {% if tool.version %}
+                        <span class="tools-version-badge">{{ tool.version }}</span>
+                        {% endif %}
+                    </div>
                     <button type="button"
-                            class="btn btn-toolbar tool-info-btn"
+                            class="btn btn-link p-0 lh-1 tool-info-btn tools-info-btn"
                             data-info-url="{% url 'tool_info' tool.pk %}"
                             data-form-url="{% url 'tool_form' tool.pk %}"
                             data-tool-name="{{ tool.name }}"
                             data-tool-version="{{ tool.version }}"
-                            title="Tool information">
-                        <i class="bi bi-info-circle-fill text-primary"></i>
+                            title="Tool information"
+                            aria-label="Tool information for {{ tool.name }}">
+                        <i class="bi bi-info-circle-fill"></i>
                     </button>
-                </td>
-                <td><a class="btn btn-toolbar btn-sm" href="{% url 'tool_form' tool.pk %}">{{ tool.name }}</a></td>
-                <td>
-		  <a class="btn btn-toolbar btn-sm" href="{% url 'tool_form' tool.pk %}">
-		    <span class="badge text-bg-secondary">{{ tool.version }}</span>
-		  </a>
-		</td>
-            </tr>
+                </div>
+                <div class="tools-card-body" title="{{ tool.description }}">
+                    <span class="tools-card-desc">{{ tool.description|default:"Run this tool directly with your data." }}</span>
+                </div>
+                <div class="tools-card-footer">
+                    <a class="tools-run-link" href="{% url 'tool_form' tool.pk %}">
+                        Run <i class="bi bi-arrow-right-short"></i>
+                    </a>
+                </div>
+            </div>
             {% endfor %}
-            {% endfor %}
-        </table>
+        </div>
+    </section>
+    {% endfor %}
+
+    <div id="tools-empty-state" class="card ngp-card text-center py-4 px-3" style="display:none;">
+        <div class="text-muted mb-2">
+            <i class="bi bi-search me-1"></i> No tools match your filter.
+        </div>
+        <div>
+            <button type="button" id="tools-clear-filter" class="btn btn-outline-primary btn-sm">
+                Reset filters
+            </button>
+        </div>
     </div>
 </div>
+
+<script>
+$(function () {
+    var activeCategory = 'all';
+
+    function applyToolsFilter() {
+        var query = $.trim($('#tools-search-input').val()).toLowerCase();
+        var totalVisible = 0;
+
+        $('.tools-category-section').each(function () {
+            var $section = $(this);
+            var cat = $section.data('category');
+            var catMatches = (activeCategory === 'all' || cat === activeCategory);
+            var visibleInSection = 0;
+
+            $section.find('.tools-card').each(function () {
+                var $card = $(this);
+                var hay = String($card.data('search') || '');
+                var matches = catMatches && (!query || hay.indexOf(query) !== -1);
+                $card.toggle(matches);
+                if (matches) {
+                    visibleInSection += 1;
+                }
+            });
+
+            $section.toggle(visibleInSection > 0);
+            totalVisible += visibleInSection;
+        });
+
+        $('#tools-empty-state').toggle(totalVisible === 0);
+    }
+
+    $('.tools-filter-pill').on('click', function () {
+        activeCategory = $(this).data('category');
+        $('.tools-filter-pill').removeClass('is-active');
+        $(this).addClass('is-active');
+        applyToolsFilter();
+    });
+
+    $('#tools-search-input').on('input', applyToolsFilter);
+
+    $('#tools-clear-filter').on('click', function () {
+        activeCategory = 'all';
+        $('#tools-search-input').val('');
+        $('.tools-filter-pill').removeClass('is-active');
+        $('.tools-filter-pill[data-category="all"]').addClass('is-active');
+        applyToolsFilter();
+    });
+});
+</script>
+
 {% include "tools/include/tool_info_modal.html" %}
-{% endblock %}
+{% endblock xl-content %}

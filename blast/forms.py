@@ -1,17 +1,21 @@
 from django import forms
-from django.conf import settings
 from crispy_forms.helper import FormHelper
-from crispy_forms.layout import Submit
-from crispy_forms.bootstrap import StrictButton
 
 from .models import BlastRun
 
+
 class BlastForm(forms.Form):
-    sequence = forms.CharField(label='Sequence', widget=forms.Textarea)
+    sequence = forms.CharField(
+        label='Query sequence (FASTA or raw)',
+        widget=forms.Textarea(attrs={
+            'rows': 10,
+            'placeholder': '>query_sequence\nPaste your amino acid or nucleotide sequence here...',
+        }),
+    )
 
     init_servers = list(BlastRun.blast_servers().items())
-    init_progs =  list(BlastRun.blast_progs(init_servers[0][0]).items())
-    init_dbs = list(BlastRun.blast_dbs(init_servers[0][0],init_progs[0][0]).items())
+    init_progs = list(BlastRun.blast_progs(init_servers[0][0]).items())
+    init_dbs = list(BlastRun.blast_dbs(init_servers[0][0], init_progs[0][0]).items())
 
     server = forms.CharField(
         label='Server',
@@ -32,19 +36,33 @@ class BlastForm(forms.Form):
     )
 
     hitslimit = forms.IntegerField(
-        label='Max number of result sequences [10-200]',
-        help_text='Only the best blast results will be analyzed (based on bit score)',
+        label='Max results',
+        help_text='10–200 hits (by bit score)',
         initial=100,
-        min_value = 10,
-        max_value = 200,
-        widget = forms.NumberInput(),
+        min_value=10,
+        max_value=200,
+        widget=forms.NumberInput(),
     )
-    
-    evalue = forms.FloatField(label='E.Value Threshold', min_value=0, max_value=1, initial=1.0E-5)
-    coverage = forms.FloatField(label='Query coverage Threshold', min_value=0, max_value=1, initial=0.8)
-    email = forms.CharField(label='Contact Email (optional)', required=False)
+
+    evalue = forms.FloatField(
+        label='E-value cutoff',
+        min_value=0,
+        max_value=1,
+        initial=1.0E-5,
+    )
+    coverage = forms.FloatField(
+        label='Query coverage',
+        min_value=0,
+        max_value=1,
+        initial=0.8,
+    )
+    email = forms.CharField(
+        label='Contact email (optional)',
+        required=False,
+        widget=forms.EmailInput(attrs={'placeholder': 'name@example.org'}),
+    )
 
     def __init__(self, *args, **kwargs):
         self.helper = FormHelper()
-        self.helper.add_input(Submit('submit', 'Submit'))
+        self.helper.form_tag = False
         super(BlastForm, self).__init__(*args, **kwargs)

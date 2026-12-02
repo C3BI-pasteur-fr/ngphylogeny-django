@@ -1,151 +1,221 @@
 {% extends "base_site.html" %}
 {% load crispy_forms_tags %}
 {% load static %}
-{% block title %}BLAST{% endblock %}
-{% block content %}
-
+{% block nav-analysis %}class="active"{% endblock %}
+{% block title %}
+    BLAST Homolog Search
+    <span class="small text-muted">Find homologous sequences for phylogenetic analysis</span>
+{% endblock %}
+{% block xl-content %}
 <script type="text/javascript">
-    $(document).ready(function(){
+    $(document).ready(function () {
+        update_servers();
 
-	update_servers();
+        function update_servers() {
+            var url = '{% url "available_blasts_servers" %}';
+            $.getJSON(url, function (data) {
+                $("select#id_server").empty();
+                $.each(data, function (id, name) {
+                    $("select#id_server").append(
+                        $("<option></option>").attr("value", id).text(name)
+                    );
+                });
+                update_programs();
+            });
+        }
 
-	function update_servers(){
-	    var url = '{% url 'available_blasts_servers' %}';
-	    var ajax = $.getJSON(
-		url,
-	    	function (data) {
-		    $("select#id_server").empty();
-		    console.log(data);
-	    	    $.each(data, function(id, name) {
-			$("select#id_server").append($("<option></option>")
-						  .attr("value", id).text(name));
-	    	    });
-		    update_programs();
-	    	});
-	}
-	
-	function update_programs(){
-	    var server = $("select#id_server").find(":selected").val();
-	    var url = '{% url 'available_blasts_progs' "wildcard" %}';
-	    url = url.replace('wildcard', server);
-	    var ajax = $.getJSON(
-		url,
-	    	function (data) {
-		    $("select#id_program").empty();
-		    console.log(data);
-	    	    $.each(data, function(id, name) {
-			$("select#id_program").append($("<option></option>")
-						  .attr("value", id).text(name));
-	    	    });
-		    update_databases();
-	    	});
-	}
+        function update_programs() {
+            var server = $("select#id_server").find(":selected").val();
+            var url = '{% url "available_blasts_progs" "wildcard" %}'.replace('wildcard', server);
+            $.getJSON(url, function (data) {
+                $("select#id_program").empty();
+                $.each(data, function (id, name) {
+                    $("select#id_program").append(
+                        $("<option></option>").attr("value", id).text(name)
+                    );
+                });
+                update_databases();
+            });
+        }
 
-	function update_databases(){
-	    var server = $("select#id_server").find(":selected").val();
-	    var progid = $("select#id_program").find(":selected").val();
-	    var url = '{% url 'available_blasts_dbs' "wildcard1" "wildcard2" %}';
-	    url = url.replace('wildcard1', server);
-	    url = url.replace('wildcard2', progid);
-	    var ajax = $.getJSON(
-		url,
-	    	function (data) {
-		    $("select#id_database").empty();
-		    console.log(data);
-	    	    $.each(data, function(id, name) {
-			$("select#id_database").append($("<option></option>")
-						  .attr("value", id).text(name));
-	    	    });
-	    	});
-	}
-	
-	$( "select#id_server" ).change(function() {
-	    update_programs();
-	});
+        function update_databases() {
+            var server = $("select#id_server").find(":selected").val();
+            var progid = $("select#id_program").find(":selected").val();
+            var url = '{% url "available_blasts_dbs" "wildcard1" "wildcard2" %}'
+                .replace('wildcard1', server)
+                .replace('wildcard2', progid);
+            $.getJSON(url, function (data) {
+                $("select#id_database").empty();
+                $.each(data, function (id, name) {
+                    $("select#id_database").append(
+                        $("<option></option>").attr("value", id).text(name)
+                    );
+                });
+            });
+        }
 
-	
-	$( "select#id_program" ).change(function() {
-	    update_databases();
-	});
+        $("select#id_server").change(function () {
+            update_programs();
+        });
 
-	$( "select#id_program" ).change(function() {
-	    var server = $("select#id_server").find(":selected").val();
-	    var progid = $(this).find(":selected").val();
-	    var url = '{% url 'available_blasts_dbs' "wildcard1" "wildcard2" %}';
-	    url = url.replace('wildcard1', server);
-	    url = url.replace('wildcard2', progid);
-	    var ajax = $.getJSON(
-		url,
-	    	function (data) {
-		    $("select#id_database").empty();
-		    console.log(data);
-	    	    $.each(data, function(id, name) {
-			$("select#id_database").append($("<option></option>")
-						  .attr("value", id).text(name));
-	    	    });
-	    	});
-	});
+        $("select#id_program").change(function () {
+            update_databases();
+        });
 
-    	function update_example(){
-	    var server = $("select#id_server").find(":selected").val();
-	    var progid = $("select#id_program").find(":selected").val();
-	    var url = '{% url 'blast_example' "wildcard1" "wildcard2" %}';
-	    url = url.replace('wildcard1', server);
-	    url = url.replace('wildcard2', progid);
-	    var ajax = $.getJSON(
-		url,
-	    	function (data) {
-		    $("textarea#id_sequence").empty();
-	    	    $.each(data, function(index, content) {
-			$("textarea#id_sequence").text(content);
-	    	    });
-	    	}
-	    );
-	}
-	$( "button#example" ).click(function() {
-	    update_example();
-	});
+        function update_example() {
+            var server = $("select#id_server").find(":selected").val();
+            var progid = $("select#id_program").find(":selected").val();
+            var url = '{% url "blast_example" "wildcard1" "wildcard2" %}'
+                .replace('wildcard1', server)
+                .replace('wildcard2', progid);
+            $.getJSON(url, function (data) {
+                var lines = [];
+                $.each(data, function (index, content) {
+                    lines.push(content);
+                });
+                $("textarea#id_sequence").val(lines.join(""));
+            });
+        }
+
+        $("button#example").click(function () {
+            update_example();
+        });
+
+        $("#blast-clear-seq").click(function () {
+            $("textarea#id_sequence").val("").focus();
+        });
     });
-
-  
 </script>
 
-<div>
-<form action="{% url 'blast_form' %}" method="post">
-    {% csrf_token %}
-    {% crispy form %}
-    <button type="button" class="btn btn-info text-white btn-sm mt-2" id="example"><i class="bi bi-question-circle-fill"></i> Example</button>
-</form>
+<div class="blast-page mt-3">
+    <p class="text-muted mb-3">
+        Search public sequence databases for homologs of your query sequence. Completed BLAST runs are kept in your session and can be imported directly into any phylogenetic workflow.
+    </p>
+
+    <form action="{% url 'blast_form' %}" method="post">
+        {% csrf_token %}
+        <div class="card ngp-card alacarte-preview-card mb-4">
+            <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <div class="d-flex align-items-center gap-2">
+                    <img src="{% static 'images/blast.svg' %}" alt="" width="24" height="24" class="d-block">
+                    <span>Search query &amp; parameters</span>
+                </div>
+                <span class="badge text-bg-light border text-muted fw-normal">FASTA or raw sequence</span>
+            </div>
+            <div class="card-body p-4">
+                {% if form.non_field_errors %}
+                <div class="alert alert-danger">{{ form.non_field_errors }}</div>
+                {% endif %}
+                <div class="row g-4">
+                    <div class="col-lg-6 d-flex flex-column blast-seq-col">
+                        {{ form.sequence|as_crispy_field }}
+                        <div class="d-flex align-items-center gap-2">
+                            <button type="button" class="btn btn-outline-primary btn-sm" id="example">
+                                <i class="bi bi-question-circle-fill"></i> Load example
+                            </button>
+                            <button type="button" class="btn btn-outline-secondary btn-sm" id="blast-clear-seq" title="Clear sequence">
+                                <i class="bi bi-trash-fill"></i> Clear
+                            </button>
+                        </div>
+                    </div>
+                    <div class="col-lg-6 blast-params-col">
+                        <div class="row g-3">
+                            <div class="col-sm-6">
+                                {{ form.server|as_crispy_field }}
+                            </div>
+                            <div class="col-sm-6">
+                                {{ form.program|as_crispy_field }}
+                            </div>
+                            <div class="col-12">
+                                {{ form.database|as_crispy_field }}
+                            </div>
+                            <div class="col-sm-4">
+                                {{ form.hitslimit|as_crispy_field }}
+                            </div>
+                            <div class="col-sm-4">
+                                {{ form.evalue|as_crispy_field }}
+                            </div>
+                            <div class="col-sm-4">
+                                {{ form.coverage|as_crispy_field }}
+                            </div>
+                            <div class="col-12">
+                                {{ form.email|as_crispy_field }}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="card-footer bg-white d-flex flex-wrap justify-content-between align-items-center gap-2 py-2 px-4">
+                <span class="text-muted small">
+                    <i class="bi bi-info-circle me-1"></i>
+                    Only the top hits (ranked by bit score) are retained for downstream phylogenetic analysis.
+                </span>
+                <button type="submit" name="submit" value="Submit" class="btn btn-primary px-4">
+                    <i class="bi bi-search"></i> Run BLAST
+                </button>
+            </div>
+        </div>
+    </form>
+
+    <div class="card ngp-card alacarte-preview-card">
+        <div class="card-header d-flex justify-content-between align-items-center">
+            <div class="d-flex align-items-center gap-2">
+                <i class="bi bi-clock-history"></i>
+                <span>Previous BLAST runs (in session)</span>
+            </div>
+            <span class="badge text-bg-secondary fw-normal">{{ blast_runs|length }} run{{ blast_runs|length|pluralize }}</span>
+        </div>
+        <div class="card-body p-0">
+            {% if blast_runs %}
+            <div class="table-responsive">
+                <table id="myTable" class="table table-hover align-middle mb-0 blast-runs-table">
+                    <thead>
+                        <tr>
+                            <th>Status</th>
+                            <th>Query</th>
+                            <th>Date</th>
+                            <th>Server</th>
+                            <th>Database</th>
+                            <th>Program</th>
+                            <th>E-value</th>
+                            <th>Max hits</th>
+                            <th class="text-end">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                    {% for blastrun in blast_runs %}
+                        <tr>
+                            <td><span class="badge label-{{ blastrun.status }}">{{ blastrun.status_str }}</span></td>
+                            <td class="fw-semibold">{{ blastrun.query_id }}</td>
+                            <td>
+                                <a class="blast-run-link" href="{% url 'blast_view' blastrun.id %}">
+                                    {{ blastrun.date|date:"Y/m/d H:i" }}
+                                </a>
+                            </td>
+                            <td>{{ blastrun.server }}</td>
+                            <td><code>{{ blastrun.database }}</code></td>
+                            <td>{{ blastrun.blastprog }}</td>
+                            <td>{{ blastrun.evalue }}</td>
+                            <td>{{ blastrun.maxseqs }}</td>
+                            <td class="text-end text-nowrap">
+                                <a href="{% url 'blast_view' blastrun.id %}" class="btn btn-outline-primary btn-sm me-1">
+                                    View
+                                </a>
+                                <a href="{% url 'blast_delete' blastrun.id %}" class="btn btn-outline-danger btn-sm" title="Delete BLAST run">
+                                    <i class="bi bi-trash"></i>
+                                </a>
+                            </td>
+                        </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <div class="text-muted text-center py-4 small">
+                <i class="bi bi-inbox me-1"></i> No BLAST runs in this session yet. Submit a query sequence above to get started.
+            </div>
+            {% endif %}
+        </div>
+    </div>
 </div>
-
-
-<h1>Previous Blast Runs (in session)</h1>
-  <table id="myTable" class="table table-striped ">
-  <thead>
-    <th>Status</th>
-    <th>Query</th>
-    <th>Date</th>
-    <th>Blast Server</th>
-    <th>Blast DB</th>
-    <th>Blast Program</th>
-    <th>EValue cutoff</th>
-    <th>Maximum #results</th>
-    <th>Delete</th>
-  </thead>
-  <tbody>
-  {% for blastrun in blast_runs %}
-    <tr>
-      <td><span class="badge label-{{blastrun.status}}">{{ blastrun.status_str }}</span></td>
-      <td>{{ blastrun.query_id }}</td>
-      <td><a href="{% url 'blast_view' blastrun.id %}">{{ blastrun.date|date:"Y/m/d h:i" }}</a></td>
-      <td>{{blastrun.server}}</td>
-      <td>{{ blastrun.database }}</td>
-      <td>{{ blastrun.blastprog }}</td>
-      <td>{{ blastrun.evalue }}</td>
-      <td>{{ blastrun.maxseqs }}</td>
-      <td><a href="{% url 'blast_delete' blastrun.id %}" class="btn btn-danger btn-sm"><i class="bi bi-x-lg"></i> delete</a></td>
-    </tr>
-  {% endfor %}
-  </tbody>
-</table>
-{% endblock %}
+{% endblock xl-content %}

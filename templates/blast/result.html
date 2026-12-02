@@ -1,5 +1,6 @@
 {% extends "base_site.html" %}
 {% load static %}
+{% block nav-analysis %}class="active"{% endblock %}
 {% block meta %}
 {% if not object.finished %}
 <meta http-equiv="refresh" content="10">
@@ -19,7 +20,7 @@
 	var interval = 10000;
 	var elt = $('#countdown_span');
 	elt.html(interval / 1000);
-	
+
 	function countdown() {
 	    elt.html(elt.html() - 1);
 	    if (elt.html() < 0) {
@@ -32,11 +33,11 @@
 	function nodeStyler(element, node_object) {
             if (node_object.data && node_object.data.name == "{{ object.query_id|escapejs }}") {
 		var node_label = element.select("text");
-		node_label.attr("fill", "blue");
+		node_label.attr("fill", "#3b6998");
 		node_label.attr("font-weight", "bold");
 	    }
 	}
-	
+
 	$('#info-refresh').hide();
 	var newick = "{{ object.tree.strip|escapejs }}".replace(/:-(?=[\d.])/g, ':');
 	var display = null;
@@ -93,67 +94,134 @@
 		}
 	    });
 	});
-	
+
 	{% endif %}
     });
 </script>
 {% endblock %}
 
-{% block title %}BLAST{% endblock %}
-{% block content %}
-<div id="info-refresh" class="alert alert-info alert-dismissible fade show" role="alert">
-  <strong>Info !</strong> This page will be refreshed in <span id="countdown_span">10</span> sec.
-  <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-</div>
-<table id="myTable" class="table table-striped ">
-  <thead>
-    <th>Status</th>
-    <th>Date</th>
-    <th>Blast DB</th>
-    <th>Blast Program</th>
-    <th>EValue cutoff</th>
-    <th>Coverage cutoff</th>
-    <th>Max #results</th>
-    <th>Deleted</th>
-    <th>Download</th>
-  </thead>
-  <tbody>
-    <tr>
-      <td><span class="badge label-{{object.status}}">{{ object.status_str }}</span></td>
-      <td>{{ object.date }}</td>
-      <td>{{ object.database }}</td>
-      <td>{{ object.blastprog }}</td>
-      <td>{{ object.evalue }}</td>
-      <td>{{ object.coverage }}</td>
-      <td>{{ object.maxseqs }}</td>
-      <td>{{ object.deleted }}</td>
-      <td><a href="{% url 'blast_fasta' object.id %}" class="btn btn-info text-white btn-sm" download>fasta</a></td>
-    </tr>
-  </tbody>
-</table>
-
-<h4>Message</h4>
-<pre>{{ object.message }}</pre>
-
-{% if object.finished %}
-<h4>Quick (and inaccurate) tree</h4>
-<div id="tree_display" style="width: 100%; height: 500px; overflow: auto;"></div>
-<div class="my-2">
-  <button type="button" class="btn btn-primary" id="submit">Delete selected sequences</button>
-</div>
-{% endif %}
-<h4>Query</h4>
-<div class="fastaobj">
-  {{ object.query_id }}
-  <textarea class="fastaseq" readonly>{{ object.sequence }}</textarea>
-</div>
-
-<h4>Results</h4>
-{% for s in object.blastsubject_set.all %}
-<div class="fastaobj">
-  <a href="{% url 'blast_subject_delete' s.id %}" class="btn btn-danger btn-sm"><i class="bi bi-x-lg"></i> Delete</a> {{ s.subject_id }}
-  <textarea class="fastaseq" readonly>{{ s.fullsequence }}</textarea>
-</div>
-{% endfor %}
-
+{% block title %}
+    BLAST Result
+    <span class="small text-muted">{{ object.query_id }}</span>
 {% endblock %}
+{% block xl-content %}
+<div class="blast-result-page mt-3">
+    <div id="info-refresh" class="alert alert-secondary alert-dismissible fade show d-flex align-items-center gap-2" role="alert">
+        <i class="bi bi-arrow-clockwise spin"></i>
+        <span>This BLAST search is still running — refreshing in <strong id="countdown_span">10</strong>s.</span>
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+    </div>
+
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <div class="d-flex align-items-center gap-2">
+            <span class="badge label-{{ object.status }}">{{ object.status_str }}</span>
+            <span class="text-muted small">{{ object.date|date:"Y/m/d H:i" }}</span>
+        </div>
+        <div class="d-flex align-items-center gap-2">
+            <a href="{% url 'blast_fasta' object.id %}" class="btn btn-primary btn-sm" download>
+                <i class="bi bi-download"></i> Download FASTA
+            </a>
+            <a href="{% url 'blast_form' %}" class="btn btn-outline-secondary btn-sm">
+                <i class="bi bi-arrow-left"></i> Back to BLAST
+            </a>
+        </div>
+    </div>
+
+    <div class="card ngp-card alacarte-preview-card mb-4">
+        <div class="card-header d-flex align-items-center gap-2">
+            <img src="{% static 'images/blast.svg' %}" alt="" width="22" height="22" class="d-block">
+            <span>Run summary</span>
+        </div>
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table id="myTable" class="table align-middle mb-0 blast-runs-table">
+                    <thead>
+                        <tr>
+                            <th>Status</th>
+                            <th>Database</th>
+                            <th>Program</th>
+                            <th>E-value cutoff</th>
+                            <th>Coverage cutoff</th>
+                            <th>Max hits</th>
+                            <th>Hits kept</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td><span class="badge label-{{ object.status }}">{{ object.status_str }}</span></td>
+                            <td><code>{{ object.database }}</code></td>
+                            <td>{{ object.blastprog }}</td>
+                            <td>{{ object.evalue }}</td>
+                            <td>{{ object.coverage }}</td>
+                            <td>{{ object.maxseqs }}</td>
+                            <td>{{ object.blastsubject_set.count }}</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            {% if object.message %}
+            <div class="px-3 py-2 border-top bg-light">
+                <div class="small fw-semibold text-muted mb-1">Server message</div>
+                <pre class="blast-msg-pre mb-0">{{ object.message }}</pre>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+
+    {% if object.finished %}
+    <div class="card ngp-card alacarte-preview-card mb-4">
+        <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <div class="d-flex align-items-center gap-2">
+                <i class="bi bi-diagram-3"></i>
+                <span>Quick (and inaccurate) tree</span>
+                <span class="badge text-bg-light border text-muted fw-normal">Select clades/tips to prune</span>
+            </div>
+            <button type="button" class="btn btn-outline-danger btn-sm" id="submit">
+                <i class="bi bi-scissors"></i> Delete selected sequences
+            </button>
+        </div>
+        <div class="card-body">
+            <div id="tree_display" style="width: 100%; height: 500px; overflow: auto;"></div>
+        </div>
+    </div>
+    {% endif %}
+
+    <div class="card ngp-card alacarte-preview-card mb-4">
+        <div class="card-header d-flex justify-content-between align-items-center">
+            <div class="d-flex align-items-center gap-2">
+                <i class="bi bi-file-earmark-text"></i>
+                <span>Query sequence</span>
+            </div>
+            <span class="badge text-bg-light border text-dark fw-normal">{{ object.query_id }}</span>
+        </div>
+        <div class="card-body">
+            <textarea class="form-control blast-seq-box" rows="3" readonly>{{ object.sequence }}</textarea>
+        </div>
+    </div>
+
+    <div class="card ngp-card alacarte-preview-card">
+        <div class="card-header d-flex justify-content-between align-items-center">
+            <div class="d-flex align-items-center gap-2">
+                <i class="bi bi-list-check"></i>
+                <span>Matched sequences</span>
+            </div>
+            <span class="badge text-bg-secondary fw-normal">{{ object.blastsubject_set.count }} hit{{ object.blastsubject_set.count|pluralize }}</span>
+        </div>
+        <div class="card-body">
+            {% for s in object.blastsubject_set.all %}
+            <div class="blast-hit-item">
+                <div class="blast-hit-header">
+                    <span class="blast-hit-id">{{ s.subject_id }}</span>
+                    <a href="{% url 'blast_subject_delete' s.id %}" class="btn btn-outline-danger btn-sm blast-hit-del">
+                        <i class="bi bi-x-lg"></i> Remove
+                    </a>
+                </div>
+                <textarea class="form-control blast-seq-box" rows="2" readonly>{{ s.fullsequence }}</textarea>
+            </div>
+            {% empty %}
+            <div class="text-muted text-center py-3 small">No matched sequences recorded for this run.</div>
+            {% endfor %}
+        </div>
+    </div>
+</div>
+{% endblock xl-content %}

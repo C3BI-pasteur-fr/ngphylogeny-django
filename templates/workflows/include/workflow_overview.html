@@ -1,10 +1,16 @@
+{% load static %}
 <div id="{{ workflow.slug }}" class="miniworkflow"
+     data-wk-name="{{ workflow.name }}"
+     data-step-count="{{ workflow.detail|length }}"
      {% if not forloop.first %}style="display:none;" {% endif %}>
   <div class="wk-skeleton-row">
     <div class="wk-skeleton-input">
       <div class="card ngp-card wk-skeleton-card">
-        <div class="card-header">Input data</div>
-        <div class="card-body">Fasta format</div>
+        <div class="card-header">Input</div>
+        <div class="card-body">
+          <div class="wk-skeleton-input-icon"><i class="bi bi-file-earmark-text"></i></div>
+          <div>FASTA sequences</div>
+        </div>
       </div>
     </div>
     {% for step, tool in workflow.detail %}
@@ -27,7 +33,16 @@
           </div>
           <div class="card-body">
             {% with flag=tool.toolflag_set.first %}
-            {% if flag %}<div class="wk-skeleton-category">{{ flag }}</div>{% endif %}
+            {% if flag %}
+            <div class="wk-skeleton-cat-row">
+              {% if flag.name == 'algn' or flag.name == 'clean' or flag.name == 'tree' or flag.name == 'model' or flag.name == 'visu' or flag.name == 'conve' or flag.name == 'boot' %}
+              <img class="wk-skeleton-step-icon"
+                   src="{% static 'images/wmaker/' %}{{ flag.name }}.svg"
+                   alt="" width="20" height="20">
+              {% endif %}
+              <span class="wk-skeleton-category">{{ flag }}</span>
+            </div>
+            {% endif %}
             {% endwith %}
             <div>{{ tool.description }}</div>
           </div>

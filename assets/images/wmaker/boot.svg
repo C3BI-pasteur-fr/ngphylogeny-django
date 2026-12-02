@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Branch Support">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#eef3f8" stroke="#cbd5e1" stroke-width="1.5"/>
+  <!-- Tree skeleton -->
+  <g stroke="#2c3e50" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <line x1="11" y1="34" x2="21" y2="34"/>
+    <path d="M21 20 V46"/>
+    <line x1="21" y1="20" x2="36" y2="20"/>
+    <path d="M36 14 V26"/>
+    <line x1="36" y1="14" x2="50" y2="14"/>
+    <line x1="36" y1="26" x2="50" y2="26"/>
+    <line x1="21" y1="46" x2="36" y2="46"/>
+    <path d="M36 40 V51"/>
+    <line x1="36" y1="40" x2="50" y2="40"/>
+    <line x1="36" y1="51" x2="50" y2="51"/>
+  </g>
+  <!-- Highlighted branch support badges -->
+  <circle cx="28.5" cy="20" r="6" fill="#2a8f7a"/>
+  <path d="M25.8 20 L27.6 21.8 L31.2 18.2" fill="none" stroke="#ffffff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="28.5" cy="46" r="5" fill="#d98a3c"/>
+  <circle cx="28.5" cy="46" r="1.8" fill="#ffffff"/>
+  <!-- Leaf tips -->
+  <circle cx="51" cy="14" r="2.3" fill="#3b6998"/>
+  <circle cx="51" cy="26" r="2.3" fill="#3b6998"/>
+  <circle cx="51" cy="40" r="2.3" fill="#3b6998"/>
+  <circle cx="51" cy="51" r="2.3" fill="#3b6998"/>
+</svg>

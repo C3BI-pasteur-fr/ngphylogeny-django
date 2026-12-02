@@ -49,7 +49,7 @@ class UploadForm(forms.Form):
                                     FormActions(
                                         Submit('submit', 'Submit'),
                                         StrictButton( "<i class='bi bi-question-circle-fill'></i> Example",
-                                                      css_class="btn btn-info text-white",
+                                                      css_class="btn btn-outline-primary",
                                                       onclick="populateExample('"+textarea_id+"', FASTA_AA);"),
                                         StrictButton("<i class='bi bi-trash-fill'></i>",
                                                      css_class="btn btn-outline-secondary",

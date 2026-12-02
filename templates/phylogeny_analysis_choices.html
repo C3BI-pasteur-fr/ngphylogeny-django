@@ -1,6 +1,52 @@
 {% extends "base_site.html" %}
 {% load static %}
-{% block title %}Phylogeny Analysis{% endblock %}
-{% block content %}
-    {% include "include/phylogeny_analysis_list.html" %}
+{% block nav-analysis %}class="active"{% endblock %}
+{% block title %}
+    Phylogeny Analysis
+    <span class="small text-muted">Choose how to build and run your phylogenetic pipeline</span>
 {% endblock %}
+{% block xl-content %}
+<div class="analysis-hub mt-3">
+    <p class="text-muted mb-4">
+        All three workflow modes use the same curated phylogenetic tools — pick the level of customization that fits your study.
+    </p>
+
+    {% include "include/phylogeny_analysis_list.html" %}
+
+    <div class="analysis-extra-heading mt-4 mb-3">
+        <span>Or start with a single step</span>
+    </div>
+
+    <div class="analysis-extra-grid">
+        <a class="analysis-extra-card" href="{% url 'blast_form' %}">
+            <img class="analysis-extra-icon"
+                 src="{% static 'images/blast.svg' %}"
+                 alt="BLAST Homolog Search" width="44" height="44"/>
+            <div class="analysis-extra-body">
+                <div class="analysis-extra-title">BLAST Homolog Search</div>
+                <div class="analysis-extra-desc">
+                    Find homologous sequences in public databases and feed the hits straight into any phylogenetic workflow.
+                </div>
+            </div>
+            <span class="analysis-extra-arrow" aria-hidden="true">
+                <i class="bi bi-arrow-right"></i>
+            </span>
+        </a>
+
+        <a class="analysis-extra-card" href="{% url 'tools' %}">
+            <img class="analysis-extra-icon"
+                 src="{% static 'images/wmaker/algn.svg' %}"
+                 alt="Standalone Tools" width="44" height="44"/>
+            <div class="analysis-extra-body">
+                <div class="analysis-extra-title">Standalone Tools</div>
+                <div class="analysis-extra-desc">
+                    Run any individual alignment, curation, tree inference, or rendering tool directly on your data.
+                </div>
+            </div>
+            <span class="analysis-extra-arrow" aria-hidden="true">
+                <i class="bi bi-arrow-right"></i>
+            </span>
+        </a>
+    </div>
+</div>
+{% endblock xl-content %}

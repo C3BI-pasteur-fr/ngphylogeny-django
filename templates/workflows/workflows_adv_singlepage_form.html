@@ -85,7 +85,7 @@
                 function (response) {
                     if ($.trim(response)) {
                         parentFileDiv.find('textarea').data('example', response);
-                        parentFileDiv.append("<button id='getExample" + fileInput.attr('name') + "' type='button' class='btn btn-info text-white mt-2'><i class='bi bi-question-circle-fill'></i> Example</button>");
+                        parentFileDiv.append("<button id='getExample" + fileInput.attr('name') + "' type='button' class='btn btn-outline-primary mt-2'><i class='bi bi-question-circle-fill'></i> Example</button>");
 
                         $('#getExample' + fileInput.attr('name')).click(function () {
 
@@ -127,20 +127,27 @@
         });
     </script>
 {% endblock %}
-{% block title %}Workflow Advanced Setting{% endblock %}
-{% block workflow-name %}<h3>{{ workflow.name }}</h3>{% endblock %}
+{% block title %}
+    Workflow Configuration
+    <span class="small text-muted">Customize tool parameters &amp; launch</span>
+{% endblock %}
+{% block workflow-name %}{% endblock %}
 {% block workflow-sidebar %}{% endblock %}
-{% block workflow-main-col-class %}col-12{% endblock %}
+{% block workflow-preview-actions %}
+    <span class="wk-mode-pill">
+        <i class="bi bi-sliders"></i> Parameter editor
+    </span>
+{% endblock %}
 {% block workflow-form %}
-    <hr>
-    <h4>Configure your workflow</h4>
-    <div class="row">
+    <div class="row g-3">
         <div class="col-md-3">
             <nav id="navbar-tool" class="sticky-tool-nav">
-                <ul class="nav nav-pills flex-column">
+                <div class="wk-tool-nav-title">Pipeline steps</div>
+                <ul class="nav nav-pills flex-column gap-1">
                     {% for toolform in form_list %}
                         <li class="nav-item tool_li">
                             <a class="nav-link" href="#tool-{{ forloop.counter }}">
+                                <span class="wk-tool-nav-num">{{ forloop.counter }}</span>
                                 {{ toolform.tool_name }}
                             </a>
                         </li>
@@ -150,25 +157,31 @@
         </div>
         <div class="col-md-9">
             <form action="" method="post" enctype="multipart/form-data">
-                <h4>Input data</h4>
                 {% if fileerror %}
                 <div class="alert alert-danger">
                   <strong>Error!</strong> {{ fileerror }}
                 </div>
                 {% endif %}
-                <div class="card ngp-card mb-3">
-                    <div class="card-header">Choose a file or Paste content <br/>(Fasta format with more than 3 sequences)</div>
+                <div class="card ngp-card alacarte-preview-card mb-3">
+                    <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+                        <div class="d-flex align-items-center gap-2">
+                            <i class="bi bi-file-earmark-arrow-up"></i>
+                            <span>Input data</span>
+                        </div>
+                        <span class="badge text-bg-light border text-muted fw-normal">FASTA format &middot; more than 3 sequences</span>
+                    </div>
                     <div class="card-body">
-                        <div class="mb-3">
+                        <div class="mb-0">
+                          <label class="form-label">Choose a file or paste content</label>
                           <input data-ext="fasta" name="file" type="file" class="form-control mb-2">
-                          <label for="id_blast_run" class="form-label">Blast runs</label>
+                          <label for="id_blast_run" class="form-label mt-2">Blast runs</label>
                           <select name="blastrun" class="form-select mb-2" id="id_blast_run">
                             <option value="--">--</option>
                             {% for bid, bname in blastruns %}
                             <option value="{{bid}}">{{bname}} ({{bid}})</option>
                             {% endfor %}
                           </select>
-                          <label for="id_galaxyfile" class="form-label">Files in session</label>
+                          <label for="id_galaxyfile" class="form-label mt-2">Files in session</label>
                           <select name="galaxyfile" class="form-select" id="id_galaxyfile">
                             <option value="--">--</option>
                             {% for compfile in compatibleinputs %}
@@ -179,8 +192,10 @@
                     </div>
                 </div>
                 {% for toolform in form_list %}
-                    <section id="tool-{{ forloop.counter }}">
-                        <button type="button" class="accordion"><span class="h5">{{ toolform.tool_name }}</span>
+                    <section id="tool-{{ forloop.counter }}" class="mb-2">
+                        <button type="button" class="accordion">
+                            <span class="wk-acc-num">{{ forloop.counter }}</span>
+                            <span class="wk-acc-title">{{ toolform.tool_name }}</span>
                         </button>
                         <div class="formtool">
                             {% crispy toolform %}
@@ -188,10 +203,10 @@
                     </section>
                 {% endfor %}
 
-                <hr>
-                <div class="d-flex justify-content-end">
-                    <input name="submit" value="Submit" class="btn btn-primary" id="submit"
-                           type="submit">
+                <div class="d-flex justify-content-end mt-4">
+                    <button name="submit" value="Submit" class="btn btn-primary px-4" id="submit" type="submit">
+                        <i class="bi bi-play-circle-fill"></i> Run workflow
+                    </button>
                 </div>
             </form>
         </div>

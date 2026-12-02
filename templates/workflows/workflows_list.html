@@ -5,49 +5,102 @@
 {% block xl-content %}
     <script>
         $(function () {
-            $(".workflow_li").on("click", function () {
-                $(".workflow_li, .workflow_li > a").removeClass("active");
-                $(this).addClass("active");
-                $(this).find('a').addClass("active");
+            function selectWorkflowCard($card) {
+                var slug = $card.data("slug");
+                var name = $card.data("wk-name");
+                var stepCount = parseInt($card.data("step-count"), 10);
+
+                $(".workflow_li").removeClass("active is-selected").attr("aria-pressed", "false");
+                $card.addClass("active is-selected").attr("aria-pressed", "true");
+
                 $('.miniworkflow').hide();
-                $($(this).find('a').attr('id')).show();
-                $('form:not(.navbar-logout-form)').attr('action', $(this).find('a').attr('id').replace("#", ""));
-                $('#more_info').attr('href', $(this).find('a').attr('id').replace("#", ""));
+                $('#' + slug).show();
+
+                if (name) {
+                    $('#wk-selected-name').text(name);
+                }
+                if (!isNaN(stepCount)) {
+                    $('#wk-step-count').text(stepCount + (stepCount === 1 ? ' step' : ' steps'));
+                }
+
+                $('form:not(.navbar-logout-form)').attr('action', slug);
+                $('#more_info').attr('href', slug);
+            }
+
+            $(".workflow_li").on("click", function () {
+                selectWorkflowCard($(this));
+            }).on("keydown", function (e) {
+                if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    selectWorkflowCard($(this));
+                }
             });
         });
     </script>
-    {% block workflow-name %}{% endblock %}
-    <div class="row row-eq-height">
+    <div class="wk-page mt-3">
+        {% block workflow-name %}{% endblock %}
+        {% block workflow-intro %}{% endblock %}
+
         {% block workflow-sidebar %}
-            <div class="col-md-3 sidenav">
-                <div class="text-center">
-                    <h4>Select your workflow</h4>
-                    <hr>
+        <div class="wk-picker-grid mb-4">
+            {% for workflow in workflow_list|dictsort:"rank" %}
+            <div class="wk-picker-card workflow_li {% if forloop.first %}active is-selected{% endif %}"
+                 role="button"
+                 tabindex="0"
+                 aria-pressed="{% if forloop.first %}true{% else %}false{% endif %}"
+                 data-slug="{{ workflow.slug }}"
+                 data-wk-name="{{ workflow.name }}"
+                 data-step-count="{{ workflow.detail|length }}">
+                <div class="wk-picker-header">
+                    <img class="wk-picker-icon"
+                         src="{% static 'images/wmaker/tree.svg' %}"
+                         alt="" width="36" height="36">
+                    <div class="wk-picker-title-wrap">
+                        <div class="wk-picker-title">{{ workflow.name }}</div>
+                        <div class="wk-picker-meta">{{ workflow.detail|length }} step{{ workflow.detail|length|pluralize }}</div>
+                    </div>
+                    <span class="alacarte-check" aria-hidden="true">
+                        <i class="bi bi-check-lg"></i>
+                    </span>
                 </div>
-                <ul class="nav nav-pills flex-column">
-                    {% for workflow in workflow_list|dictsort:"rank" %}
-                        <li class="nav-item workflow_li {% if forloop.first %}active{% endif %}">
-                            <a class="nav-link {% if forloop.first %}active{% endif %}" id="#{{ workflow.slug }}">
-                                <i class="bi bi-gear-fill"></i>
-                                {{ workflow.name }}
-                            </a>
-                        </li>
+                {% if workflow.detail %}
+                <div class="wk-picker-chips">
+                    {% for step, tool in workflow.detail %}
+                    <span class="wk-picker-chip">{{ tool.name }}</span>{% if not forloop.last %}<span class="wk-picker-arrow" aria-hidden="true">&rarr;</span>{% endif %}
                     {% endfor %}
-                </ul>
+                </div>
+                {% endif %}
             </div>
-        {% endblock %}
-        <div class="{% block workflow-main-col-class %}col-md-9{% endblock %}">
-            <div class="mb-3">
-                    <h4>Workflow skeleton</h4>
-                    {% block workflow-overview %}
-                        {% for workflow in workflow_list|dictsort:"rank" %}
-                            {% include "workflows/include/workflow_overview.html" %}
-                        {% endfor %}
-                    {% endblock %}
-            </div>
-            {% block workflow-form %}
-            {% endblock %}
+            {% endfor %}
         </div>
+        {% endblock %}
+
+        <div class="card ngp-card alacarte-preview-card mb-4">
+            <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    <i class="bi bi-diagram-3"></i>
+                    <span>Workflow pipeline</span>
+                    {% with sorted_wfs=workflow_list|dictsort:"rank" %}
+                    {% if sorted_wfs %}
+                    <span id="wk-selected-name" class="wk-selected-badge">{{ sorted_wfs.0.name }}</span>
+                    <span id="wk-step-count" class="badge text-bg-secondary fw-normal">{{ sorted_wfs.0.detail|length }} step{{ sorted_wfs.0.detail|length|pluralize }}</span>
+                    {% endif %}
+                    {% endwith %}
+                </div>
+                {% block workflow-preview-actions %}{% endblock %}
+            </div>
+            <div class="card-body">
+                {% block workflow-overview %}
+                    {% for workflow in workflow_list|dictsort:"rank" %}
+                        {% include "workflows/include/workflow_overview.html" %}
+                    {% endfor %}
+                {% endblock %}
+            </div>
+            {% block workflow-preview-footer %}{% endblock %}
+        </div>
+
+        {% block workflow-form %}
+        {% endblock %}
     </div>
     {% include "include/waiting_modal.html" %}
     {% include "tools/include/tool_info_modal.html" %}

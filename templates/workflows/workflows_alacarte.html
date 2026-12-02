@@ -135,7 +135,12 @@
                                             onclick="remove_panel(this);"></button>
                                 </div>
                                 <div class="card-body">
-                                    <div class="wk-skeleton-category">{{ e.flag.verbose_name }}</div>
+                                    <div class="wk-skeleton-cat-row">
+                                        <img class="wk-skeleton-step-icon"
+                                             src="{% static 'images/wmaker/' %}{{ e.flag.name }}.svg"
+                                             alt="" width="20" height="20">
+                                        <span class="wk-skeleton-category">{{ e.flag.verbose_name }}</span>
+                                    </div>
                                     <div>{{ tool.description }}</div>
                                 </div>
                                 <input name="{{ e.flag.name }}" value="{{ tool.pk }}" hidden/>
@@ -177,7 +182,10 @@
                     <div class="wk-skeleton-input">
                         <div class="card ngp-card wk-skeleton-card">
                             <div class="card-header">Input</div>
-                            <div class="card-body">Sequences</div>
+                            <div class="card-body">
+                                <div class="wk-skeleton-input-icon"><i class="bi bi-file-earmark-text"></i></div>
+                                <div>Sequences</div>
+                            </div>
                         </div>
                     </div>
                     <div id="wk-empty-hint" class="alacarte-empty-hint">

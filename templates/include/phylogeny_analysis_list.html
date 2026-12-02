@@ -1,35 +1,62 @@
-<div class="row row-eq-height phylo-analysis">
-    <div class="col-md-4 col-sm-4 text-center">
-        <div>
-            <a class="" href="{% url 'workflow_oneclick_list' %}">
-                <img src="/static/images/oneclick.svg" alt="Worflows One Click"/>
-                <h3><i class="bi bi-chevron-right small"></i> One Click</h3>
-                <p>
-                  Fully automatic workflow<br/><b>Default</b> tools + <b>default</b> parameters.
-                </p>
-            </a>
+{% load static %}
+<div class="analysis-mode-grid phylo-analysis">
+    <a class="analysis-mode-card" href="{% url 'workflow_oneclick_list' %}">
+        <div class="analysis-mode-header">
+            <img class="analysis-mode-icon"
+                 src="{% static 'images/oneclick.svg' %}"
+                 alt="One Click Workflows" width="56" height="56"/>
+            <span class="analysis-mode-badge analysis-mode-badge-fast">Fastest</span>
         </div>
-    </div>
-    <div class="col-md-4 col-sm-4 text-center">
-        <div>
-            <a class="" href="{% url 'workflows_advanced' %}">
-                <img src="/static/images/custom.svg" alt="Worflows Advanced"/>
-                <h3><i class="bi bi-chevron-right small"></i> Advanced</h3>
-                <p>
-                  Semi automatic workflow<br/><b>Default</b> tools + <b>custom</b> parameters
-                </p>
-            </a>
+        <h3 class="analysis-mode-title">One Click</h3>
+        <p class="analysis-mode-desc">
+            Fully automatic curated phylogenetic pipelines. Upload or paste your sequences and get a tree right away.
+        </p>
+        <div class="analysis-mode-tags">
+            <span class="analysis-mode-tag"><i class="bi bi-check-circle-fill"></i> Curated tools</span>
+            <span class="analysis-mode-tag"><i class="bi bi-check-circle-fill"></i> Default parameters</span>
         </div>
-    </div>
-    <div class="col-md-4 col-sm-4 text-center">
-        <div>
-            <a class="" href="{% url 'workflows_alacarte' %}">
-                <img src="/static/images/build.svg" alt="A la carte"/>
-                <h3><i class="bi bi-chevron-right small"></i> A la Carte</h3>
-                <p>
-                  Custom workflow<br/><b>Custom</b> tools + <b>Custom</b> parameters.
-                </p>
-            </a>
+        <div class="analysis-mode-cta">
+            Start One Click <i class="bi bi-arrow-right"></i>
         </div>
-    </div>
+    </a>
+
+    <a class="analysis-mode-card" href="{% url 'workflows_advanced' %}">
+        <div class="analysis-mode-header">
+            <img class="analysis-mode-icon"
+                 src="{% static 'images/custom.svg' %}"
+                 alt="Advanced Workflows" width="56" height="56"/>
+            <span class="analysis-mode-badge analysis-mode-badge-flex">Flexible</span>
+        </div>
+        <h3 class="analysis-mode-title">Advanced</h3>
+        <p class="analysis-mode-desc">
+            Semi-automatic curated pipelines with full access to every tool's options before launching.
+        </p>
+        <div class="analysis-mode-tags">
+            <span class="analysis-mode-tag"><i class="bi bi-check-circle-fill"></i> Curated tools</span>
+            <span class="analysis-mode-tag analysis-mode-tag-custom"><i class="bi bi-sliders"></i> Custom parameters</span>
+        </div>
+        <div class="analysis-mode-cta">
+            Configure Advanced <i class="bi bi-arrow-right"></i>
+        </div>
+    </a>
+
+    <a class="analysis-mode-card" href="{% url 'workflows_alacarte' %}">
+        <div class="analysis-mode-header">
+            <img class="analysis-mode-icon"
+                 src="{% static 'images/build.svg' %}"
+                 alt="A la Carte Workflows" width="56" height="56"/>
+            <span class="analysis-mode-badge analysis-mode-badge-full">Full control</span>
+        </div>
+        <h3 class="analysis-mode-title">A la Carte</h3>
+        <p class="analysis-mode-desc">
+            Build your own phylogenetic pipeline step by step, choosing both the tools and their parameters.
+        </p>
+        <div class="analysis-mode-tags">
+            <span class="analysis-mode-tag analysis-mode-tag-custom"><i class="bi bi-puzzle"></i> Custom tools</span>
+            <span class="analysis-mode-tag analysis-mode-tag-custom"><i class="bi bi-sliders"></i> Custom parameters</span>
+        </div>
+        <div class="analysis-mode-cta">
+            Build A la Carte <i class="bi bi-arrow-right"></i>
+        </div>
+    </a>
 </div>
