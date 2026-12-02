@@ -434,15 +434,11 @@ class CitationLatexArtifactsTest(TestCase):
 class CitationMalformedBibtexTest(TestCase):
     """
     Regression test: a real citation hit live with an unquoted, non-
-    standard month value ("month = june," rather than either the 3-letter
-    "jun" bibtexparser's common-strings table resolves, or a quoted/braced
-    string) - bibtexparser interprets a bare word like that as a
-    reference to a @string macro, and since no such macro is defined,
-    raises bibtexparser.bibdatabase.UndefinedString. Uncaught, this
-    500'd workspace.views.HistoryDetailView (via Tool.citations ->
-    Citation.format()) over a single malformed citation on one tool.
-    format()/txt() now catch any bibtexparser parse failure and degrade
-    to no citation text for that one entry, rather than crash the page.
+    standard month value ("month = june,") - bibtexparser v1 raised
+    UndefinedString and 500'd HistoryDetailView. bibtexparser v2 tolerates
+    the bare month token and parses the entry cleanly, while genuinely
+    unparseable BibTeX (in library.failed_blocks or raising an exception)
+    must still degrade to [] / "" without crashing.
     """
 
     def setUp(self):
@@ -457,11 +453,11 @@ class CitationMalformedBibtexTest(TestCase):
                        'id': tool_id, 'name': 'BadMonth', 'version': '1.0',
                        'inputs': [], 'outputs': [],
                    })):
-            tool = Tool.objects.create(
+            self.tool = Tool.objects.create(
                 galaxy_server=server, id_galaxy=tool_id,
                 name='BadMonth', description='A tool', version='1.0')
-        self.citation = Citation.objects.create(
-            tool=tool,
+        self.bare_month_citation = Citation.objects.create(
+            tool=self.tool,
             reference=(
                 '@article{test2020,'
                 'author={Doe, John},'
@@ -474,17 +470,27 @@ class CitationMalformedBibtexTest(TestCase):
                 'doi={10.1/test}'
                 '}'
             ))
+        self.broken_citation = Citation.objects.create(
+            tool=self.tool,
+            reference='@article{broken_unclosed, author={Doe')
+
+    def test_bare_month_parses_without_raising(self):
+        [html] = self.bare_month_citation.format()
+        self.assertIn('A Test Paper', html)
+        self.assertIn('A Test Paper', self.bare_month_citation.txt())
 
     def test_format_degrades_to_empty_list_instead_of_raising(self):
-        self.assertEqual(self.citation.format(), [])
+        self.assertEqual(self.broken_citation.format(), [])
 
     def test_txt_degrades_to_empty_string_instead_of_raising(self):
-        self.assertEqual(self.citation.txt(), "")
+        self.assertEqual(self.broken_citation.txt(), "")
 
     def test_tool_citations_property_does_not_raise(self):
         # The actual path workspace.views.HistoryDetailView goes through
         # (Tool.citations -> Citation.format() for every citation).
-        self.assertEqual(self.citation.tool.citations, [])
+        citations = self.tool.citations
+        self.assertEqual(len(citations), 1)
+        self.assertIn('A Test Paper', citations[0])
 
 
 class GetToolNameViewTest(TestCase):

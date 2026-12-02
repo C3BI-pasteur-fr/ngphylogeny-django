@@ -1,8 +1,6 @@
 from Bio import SeqIO, Phylo
+from Bio.Data import IUPACData
 from Bio.Seq import Seq
-
-from Bio.Alphabet import generic_dna
-from Bio.Alphabet.IUPAC import *
 
 import io
 import re
@@ -104,9 +102,9 @@ def check_aa(sequence):
     """
     Returns True if the sequence can be considered as proteic
     """
-    alphabets = [extended_protein]
-    for alphabet in alphabets:
-        leftover = set(str(sequence).upper()) - set(alphabet.letters)
+    alphabets = [IUPACData.extended_protein_letters]
+    for letters in alphabets:
+        leftover = set(str(sequence).upper()) - set(letters)
         if not leftover:
             return True
     return False
@@ -117,9 +115,15 @@ def check_nt(sequence):
     """
     Returns True if the sequence can be considered as nucleotidic
     """
-    alphabets = [ambiguous_dna, unambiguous_dna, extended_dna, ambiguous_rna, unambiguous_rna]
-    for alphabet in alphabets:
-        leftover = set(str(sequence).upper()) - set(alphabet.letters)
+    alphabets = [
+        IUPACData.ambiguous_dna_letters,
+        IUPACData.unambiguous_dna_letters,
+        IUPACData.extended_dna_letters,
+        IUPACData.ambiguous_rna_letters,
+        IUPACData.unambiguous_rna_letters,
+    ]
+    for letters in alphabets:
+        leftover = set(str(sequence).upper()) - set(letters)
         if not leftover:
             return True
     return False
@@ -197,13 +201,20 @@ def valid_fasta(fasta_file):
 
     nbseq = 0
     length = 0
-    seqaa=False
-    for r in SeqIO.parse(io.StringIO(content), "fasta"):
-        tlen = len(r.seq)
-        length = tlen if tlen > length else length
-        nbseq += 1
-        if check_aa(r.seq):
-            seqaa = True
+    seqaa = False
+    try:
+        for r in SeqIO.parse(io.StringIO(content), "fasta"):
+            tlen = len(r.seq)
+            length = tlen if tlen > length else length
+            nbseq += 1
+            if check_aa(r.seq):
+                seqaa = True
+    except ValueError:
+        # Biopython >= 1.80 raises ValueError when non-empty lines precede
+        # the first '>' record (e.g. non-FASTA or mis-decoded non-UTF-8
+        # uploads). Treat as invalid FASTA so callers raise a clean format
+        # error rather than an unhandled ValueError.
+        return (0, 0, False)
     return (nbseq, length, seqaa)
 
 
@@ -233,7 +244,7 @@ def newick_clean(seqname):
     Try to extract species name and gene name if possible
     """
     " Removing BL_ORD_ID if any"
-    seqname = re.sub(r"\s*(?i)[^\s]*\|BL_ORD_ID\|\d+\s*", "", seqname)
+    seqname = re.sub(r"(?i)\s*[^\s]*\|BL_ORD_ID\|\d+\s*", "", seqname)
     species = ""
     m = re.search(r"(\[(.+?)\])", seqname)
     if m is None:
@@ -273,7 +284,7 @@ def newick_clean(seqname):
     return out
 
 def cleanseqname(seqname):
-    """
+    r"""
     Cleans sequence name to be compatible with newick format
 
     split(None)/\s (not literal " "/.split(" ")): Python's default
@@ -574,7 +585,7 @@ def translate(sequence, frame):
      1,  2,  3: Just removes 0, 1, or 2 nt and translates
     -1, -2, -3: RevComp, then removes 0, 1, or 2 nt, and translates
     """
-    my_dna = Seq(sequence, generic_dna)
+    my_dna = Seq(sequence)
     if frame < 0:
         my_dna = my_dna.reverse_complement()
     my_dna = Seq(str(my_dna)[abs(frame)-1:])

@@ -110,10 +110,10 @@ class BlastRun(models.Model):
         ]
 
     def format_sequence(self):
-        return re.sub("\*$","",('\n'.join(textwrap.wrap(self.query_seq, 60)))).rstrip()
+        return re.sub(r"\*$", "", ('\n'.join(textwrap.wrap(self.query_seq, 60)))).rstrip()
 
     def sequence(self):
-        return re.sub("\*$","",self.query_seq.rstrip())
+        return re.sub(r"\*$", "", self.query_seq.rstrip())
         
     def to_fasta(self):
         """

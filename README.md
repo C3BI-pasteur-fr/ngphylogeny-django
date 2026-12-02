@@ -8,15 +8,15 @@ bootstrapping, BLAST, etc.) and tracks job status/results locally.
 
 # Installation
 
-NGPhylogeny.fr requires python 3.8 (see the Dockerfile).
+NGPhylogeny.fr requires python 3.13 (see the Dockerfile).
 
 To install it:
 
 * You may first install and activate a new conda environment:
 
 ```
-conda create --name ngphylo python=3.8
-source activate ngphylo
+conda create --name ngphylo python=3.13
+conda activate ngphylo
 ```
 
 * Install all NGPhylogeny.fr dependencies:

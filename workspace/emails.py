@@ -12,13 +12,54 @@ notification (workflow job, BLAST search) shares one look rather than
 each notification type maintaining its own MIME/branding wiring.
 """
 import os
-from email.mime.image import MIMEImage
+from email.message import MIMEPart
 
 from django.conf import settings
 from django.contrib.staticfiles import finders
 from django.core.mail import EmailMultiAlternatives
 from django.template.loader import render_to_string
 from django.urls import reverse
+
+
+class RelatedEmailMultiAlternatives(EmailMultiAlternatives):
+    """
+    EmailMultiAlternatives subclass that attaches inline MIMEPart images
+    inside a multipart/related wrapper around the text/html alternative
+    (RFC 2387: multipart/alternative -> [text/plain, multipart/related ->
+    [text/html, image/png...]]) so mail clients like Outlook display
+    CID-referenced images inline. Django 6.0 removed the undocumented
+    `mixed_subtype` attribute and moved to email.message.MIMEPart.
+    """
+
+    def _add_attachments(self, msg):
+        if not self.attachments:
+            return
+        html_part = next(
+            (p for p in msg.iter_parts() if p.get_content_type() == 'text/html'),
+            None,
+        )
+        if html_part is not None:
+            html_part.make_related()
+            for attachment in self.attachments:
+                if isinstance(attachment, MIMEPart):
+                    html_part.attach(attachment)
+                else:
+                    self._add_attachment(html_part, *attachment)
+            return
+        super()._add_attachments(msg)
+
+
+def inline_png_part(data, cid):
+    part = MIMEPart()
+    part.set_content(
+        data,
+        maintype='image',
+        subtype='png',
+        disposition='inline',
+        filename='%s.png' % cid,
+        cid='<%s>' % cid,
+    )
+    return part
 
 CID_HEADER_LOGO = 'ngphylogeny_logo'
 CID_FOOTER_LOGO = 'institut_pasteur_logo'
@@ -61,7 +102,7 @@ def build_branded_html_email(subject, plain_text, html, recipient):
     BLAST completion), so they render identically instead of each one
     duplicating this.
     """
-    msg = EmailMultiAlternatives(
+    msg = RelatedEmailMultiAlternatives(
         # Reuses the daily report's sender setting rather than a separate
         # hardcoded address: it's the same SMTP account either way, and
         # institutional mail servers (Exchange/O365-style "Send As"
@@ -70,19 +111,11 @@ def build_branded_html_email(subject, plain_text, html, recipient):
         # settings/base.py.
         subject, plain_text, settings.NGPHYLO_REPORT_FROM_EMAIL, [recipient])
     msg.attach_alternative(html, 'text/html')
-    # multipart/related, not multipart/mixed - required for the logos to
-    # be treated as inline (cid:-referenced) parts rather than ordinary
-    # file attachments alongside the message.
-    msg.mixed_subtype = 'related'
     for cid in (CID_HEADER_LOGO, CID_FOOTER_LOGO):
         data = _read_logo(cid)
         if data is None:
             continue
-        image = MIMEImage(data, 'png')
-        image.add_header('Content-ID', '<%s>' % cid)
-        image.add_header('Content-Disposition', 'inline',
-                          filename='%s.png' % cid)
-        msg.attach(image)
+        msg.attach(inline_png_part(data, cid))
     return msg
 
 

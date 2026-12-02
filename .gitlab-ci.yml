@@ -10,7 +10,7 @@
 # job below matching your runner setup - this file intentionally leaves
 # that unset since it can't be discovered from the repo.
 
-image: python:3.8-buster
+image: python:3.13-bookworm
 
 workflow:
   rules:
@@ -42,18 +42,9 @@ cache:
     - .cache/pip
 
 before_script:
-  # Debian buster is EOL and deb.debian.org no longer mirrors it, so point
-  # apt at the snapshot archive, same as the Dockerfile. Separate lines, not
-  # `&&`: a failure in a non-final command of an && chain doesn't fail the
-  # job, which is how `apt-get update` went on failing unnoticed here.
-  - >-
-    sed -i
-    -e 's|^deb http://deb\.debian\.org|# deb http://deb.debian.org|'
-    -e 's|^# deb http://snapshot\.debian\.org|deb http://snapshot.debian.org|'
-    -e '/debian-security/d'
-    /etc/apt/sources.list
-  - apt-get update -qq --fix-missing
-  - apt-get install -y -qq libpq-dev libmagic1
+  - apt-get update -qq
+  - apt-get install -y -qq --no-install-recommends libpq-dev libmagic1
+  - pip install setuptools
   - pip install -r requirement.txt
 
 lint:

@@ -10,7 +10,6 @@ from datetime import timedelta
 
 from celery.utils.log import get_task_logger
 
-from email.mime.image import MIMEImage
 from smtplib import SMTPException
 from workspace.models import WorkspaceHistory
 from galaxy.decorator import galaxy_connection
@@ -20,12 +19,12 @@ from workflows.models import Workflow
 from workflows.tasks import deletegalaxyworkflow
 
 from django.conf import settings
-from django.core.mail import EmailMultiAlternatives
 from django.db import transaction
 from django.core.cache import cache
 from django.utils import timezone
 
-from workspace.emails import send_job_completion_email
+from workspace.emails import (
+    RelatedEmailMultiAlternatives, inline_png_part, send_job_completion_email)
 from workspace.reports import render_report_email
 
 LOCK_EXPIRE = 60 * 5 # Lock expires in 5 minutes
@@ -316,7 +315,7 @@ def send_daily_report():
 
     try:
         html, images = render_report_email()
-        msg = EmailMultiAlternatives(
+        msg = RelatedEmailMultiAlternatives(
             'NGPhylogeny.fr - Daily workflow report',
             'This report is only available in HTML - please enable '
             'HTML email to view it.',
@@ -324,17 +323,8 @@ def send_daily_report():
             recipients,
         )
         msg.attach_alternative(html, 'text/html')
-        # multipart/related, not the send_mail()-style multipart/mixed
-        # default - required for mail clients to treat the images below as
-        # inline (cid:-referenced) parts of the HTML rather than as
-        # ordinary file attachments alongside it.
-        msg.mixed_subtype = 'related'
         for cid, png_bytes in images.items():
-            image = MIMEImage(png_bytes, 'png')
-            image.add_header('Content-ID', '<%s>' % cid)
-            image.add_header('Content-Disposition', 'inline',
-                              filename='%s.png' % cid)
-            msg.attach(image)
+            msg.attach(inline_png_part(png_bytes, cid))
         msg.send(fail_silently=False)
         logger.info("Daily report sent to %s" % (recipients,))
     except SMTPException as e:

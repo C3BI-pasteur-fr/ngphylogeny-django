@@ -48,6 +48,7 @@ INTERNAL_IPS = ["127.0.0.1", ]
 # so this is safe to leave on for deployments with no proxy in front too.
 SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
 
+CRISPY_ALLOWED_TEMPLATE_PACKS = "bootstrap3"
 CRISPY_TEMPLATE_PACK = "bootstrap3"
 TESTDATA_DIR = os.path.join(BASE_DIR, 'testdata')
 # Preserves pre-3.2 behavior (AutoField) instead of opting into the new
@@ -64,6 +65,7 @@ INSTALLED_APPS = [
     'django.contrib.staticfiles',
     'formtools',
     'crispy_forms',
+    'crispy_bootstrap3',
     'account.apps.AccountConfig',
     'galaxy.apps.GalaxyConfig',
     'data.apps.DataConfig',
@@ -157,8 +159,6 @@ TIME_ZONE = 'UTC'
 
 USE_I18N = True
 
-USE_L10N = True
-
 USE_TZ = True
 
 
@@ -172,7 +172,14 @@ STATIC_URL = '/static/'
 # gap, not something introduced here. CompressedStaticFilesStorage still
 # gzips and whitenoise-serves everything, it just doesn't hash-bust or
 # validate CSS asset references.
-STATICFILES_STORAGE = 'whitenoise.storage.CompressedStaticFilesStorage'
+STORAGES = {
+    'default': {
+        'BACKEND': 'django.core.files.storage.FileSystemStorage',
+    },
+    'staticfiles': {
+        'BACKEND': 'whitenoise.storage.CompressedStaticFilesStorage',
+    },
+}
 STATICFILES_DIRS = (
     # Put strings here, like "/home/html/static" or "C:/www/django/static".
     # Always use forward slashes, even on Windows.

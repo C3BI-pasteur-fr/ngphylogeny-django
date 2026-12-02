@@ -118,6 +118,32 @@ nav.navbar-default {
     display: inline;
 }
 
+/* Django 5.0+ removed GET logout on LogoutView; style the POST form button
+   identically to Bootstrap 3's .nav-tabs > li > a links. */
+.navbar-logout-form {
+    margin: 0;
+}
+
+.navbar-logout-btn {
+    display: block;
+    padding: 10px 15px;
+    margin-right: 2px;
+    line-height: 1.42857143;
+    border: 1px solid transparent;
+    border-radius: 4px 4px 0 0;
+    background: transparent;
+    color: #337ab7;
+    cursor: pointer;
+}
+
+.navbar-logout-btn:hover,
+.navbar-logout-btn:focus {
+    background-color: #eee;
+    border-color: #eee #eee #ddd;
+    color: #23527c;
+    text-decoration: none;
+}
+
 .dropdown-menu {
     font-size:12px;
 }

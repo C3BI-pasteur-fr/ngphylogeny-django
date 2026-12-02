@@ -2,8 +2,7 @@ import ast
 import logging
 import requests
 import bibtexparser
-from bibtexparser.bparser import BibTexParser
-from bibtexparser.customization import convert_to_unicode
+from bibtexparser import middlewares as bibtex_middlewares
 
 from django.core.exceptions import ValidationError
 from django.db import models
@@ -445,43 +444,58 @@ class Citation(models.Model):
     tool = models.ForeignKey(Tool, on_delete=models.CASCADE)
 
     @staticmethod
-    def _bibtex_parser():
+    def _entry_field(entry, key):
+        field = entry.get(key)
+        return str(field.value) if field is not None and field.value is not None else ''
+
+    def _parse_bibtex(self):
         """
-        bibtexparser.loads() with no parser at all extracts a field's raw
-        text with zero LaTeX interpretation - accented author names
-        (Guindon et al.'s PhyML citation: "St{\\'{e}}phane"/
-        "Jean-Fran{\\c{c}}ois") and brace-protected capitalization
-        ("{PhyML}") both showed up completely unresolved and literal on
-        the rendered page. convert_to_unicode (via bibtexparser's own
-        latex_to_unicode) converts the whole standard set of LaTeX accent
-        commands to real Unicode and strips any braces left over
-        afterward - covers this class of artifact generally, rather than
-        hand-rolling substitutions for every possible accented letter.
+        Parse raw BibTeX via bibtexparser v2 with NormalizeFieldKeys
+        (lowercasing field names) and LatexDecodingMiddleware (converting
+        LaTeX accent commands like St{\\'{e}}phane and stripping
+        brace-protected capitalization like {PhyML}).
+
+        Any malformed or unresolvable block (e.g. a bare non-standard
+        month token like "month = june,") is placed in
+        library.failed_blocks rather than crashing the page; unexpected
+        exceptions are also caught and logged so one bad citation never
+        500s HistoryDetailView.
         """
-        parser = BibTexParser()
-        parser.customization = convert_to_unicode
-        return parser
+        reference = self._resolve_latex_escapes(self.reference)
+        if not reference:
+            return []
+        try:
+            library = bibtexparser.parse_string(
+                reference,
+                append_middleware=[
+                    bibtex_middlewares.NormalizeFieldKeys(),
+                    bibtex_middlewares.LatexDecodingMiddleware(),
+                ],
+            )
+        except Exception:
+            logger.warning(
+                "Could not parse BibTeX citation %s for tool %s",
+                self.pk, self.tool_id, exc_info=True)
+            return []
+        if library.failed_blocks:
+            logger.warning(
+                "Could not parse %d BibTeX block(s) in citation %s for tool %s",
+                len(library.failed_blocks), self.pk, self.tool_id)
+        return library.entries
 
     @staticmethod
     def _resolve_latex_escapes(reference):
         """
         Applied to the RAW BibTeX source text before parsing, not to
         already-parsed field values - and that ordering matters.
-        convert_to_unicode (see _bibtex_parser()) only knows standard
-        LaTeX commands, not $\\less$/$\\greater$ (a real but non-standard
-        LaTeX-escaped way some bibliography tools wrap a small-caps tag
-        to protect a word's capitalization from BibTeX's automatic
-        title-casing - the Newick Utilities citation: "Unix" as
+        LaTeX decoders only know standard LaTeX commands, not
+        $\\less$/$\\greater$ (a real but non-standard LaTeX-escaped way
+        some bibliography tools wrap a small-caps tag to protect a word's
+        capitalization from BibTeX's automatic title-casing - the Newick
+        Utilities citation: "Unix" as
         U$\\less$scp$\\greater$nix$\\less$/scp$\\greater$, meaning
-        U<scp>nix</scp>). Worse, run on the *parsed* field value,
-        convert_to_unicode's own LaTeX interpretation reads \\l (inside
-        \\less) as the real, standard LaTeX command for "ł" and silently
-        mangles $\\less$ into $łess$ first - verified directly against
-        bibtexparser 1.4.4, not assumed - so by the time a post-parse
-        cleanup step would run, the pattern it's looking for is already
-        gone. Resolving these escapes on the raw text first avoids the
-        collision entirely: a bare "<"/">" character has no LaTeX meaning
-        for convert_to_unicode to misinterpret.
+        U<scp>nix</scp>). Resolving these escapes on the raw text first
+        avoids LaTeX decoders misinterpreting \\less before cleanup.
         """
         if not reference:
             return reference
@@ -502,35 +516,16 @@ class Citation(models.Model):
         return text.replace('<scp>', '').replace('</scp>', '')
 
     def format(self):
-        reference = self._resolve_latex_escapes(self.reference)
-        try:
-            bib_database = bibtexparser.loads(reference, parser=self._bibtex_parser())
-        except Exception:
-            # Raw BibTeX straight from Galaxy's /api/tools/{id}/citations
-            # (see the reference field's own docstring) - a real one hit
-            # live: a bare, non-standard month value ("month = june,"
-            # rather than the 3-letter "jun" bibtexparser's common-strings
-            # table actually knows, or a quoted/braced string) makes
-            # bibtexparser try to resolve it as a @string macro reference
-            # and raise bibtexparser.bibdatabase.UndefinedString - which,
-            # unhandled, 500'd the entire history detail page over one
-            # malformed citation on one tool. Caught broadly (not just
-            # UndefinedString) since this is arbitrary external BibTeX
-            # text with no schema guarantee - any other parse failure
-            # shouldn't crash the page either.
-            logger.warning(
-                "Could not parse BibTeX citation %s for tool %s",
-                self.pk, self.tool_id, exc_info=True)
-            return []
+        entries = self._parse_bibtex()
         f = []
-        for k, v in bib_database.entries_dict.items():
-            journal = self._strip_scp_tags(v.get('journal',''))
-            title = self._strip_scp_tags(v.get('title',''))
-            year = v.get('year','')
-            authors = self._strip_scp_tags(v.get('author',''))
-            doi = v.get('doi','')
-            volume = v.get('volume','')
-            pages = v.get('pages','')
+        for entry in entries:
+            journal = self._strip_scp_tags(self._entry_field(entry, 'journal'))
+            title = self._strip_scp_tags(self._entry_field(entry, 'title'))
+            year = self._entry_field(entry, 'year')
+            authors = self._strip_scp_tags(self._entry_field(entry, 'author'))
+            doi = self._entry_field(entry, 'doi')
+            volume = self._entry_field(entry, 'volume')
+            pages = self._entry_field(entry, 'pages')
             html="""
             <a target="_blank" href="https://doi.org/%s">
             <div class="pub-date">%s</div>
@@ -545,24 +540,16 @@ class Citation(models.Model):
         return f
 
     def txt(self):
-        reference = self._resolve_latex_escapes(self.reference)
-        try:
-            bib_database = bibtexparser.loads(reference, parser=self._bibtex_parser())
-        except Exception:
-            # Same malformed-BibTeX defense as format() above.
-            logger.warning(
-                "Could not parse BibTeX citation %s for tool %s",
-                self.pk, self.tool_id, exc_info=True)
-            return ""
+        entries = self._parse_bibtex()
         f = ""
-        for k, v in bib_database.entries_dict.items():
-            journal = self._strip_scp_tags(v.get('journal',''))
-            title = self._strip_scp_tags(v.get('title',''))
-            year = v.get('year','')
-            authors = self._strip_scp_tags(v.get('author',''))
-            doi = v.get('doi','')
-            volume = v.get('volume','')
-            pages = v.get('pages','')
+        for entry in entries:
+            journal = self._strip_scp_tags(self._entry_field(entry, 'journal'))
+            title = self._strip_scp_tags(self._entry_field(entry, 'title'))
+            year = self._entry_field(entry, 'year')
+            authors = self._strip_scp_tags(self._entry_field(entry, 'author'))
+            doi = self._entry_field(entry, 'doi')
+            volume = self._entry_field(entry, 'volume')
+            pages = self._entry_field(entry, 'pages')
            
             f=f+authors + "("+year+"). "+title+" . "+journal+", "+volume+":"+pages+" - doi:"+doi+"\n"
         return f

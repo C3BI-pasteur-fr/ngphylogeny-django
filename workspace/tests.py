@@ -610,9 +610,11 @@ class DailyReportTest(TestCase):
         html_body, mimetype = sent.alternatives[0]
         self.assertEqual(mimetype, 'text/html')
         self.assertIn('MAFFT', html_body)
-        # multipart/related, not multipart/mixed - and the HTML actually
-        # references the charts as cid:, not as data: URIs.
-        self.assertEqual(sent.mixed_subtype, 'related')
+        # multipart/related wrapping the HTML + inline images (not
+        # multipart/mixed), and the HTML references charts as cid:, not data:.
+        self.assertIn(
+            'multipart/related',
+            [p.get_content_type() for p in sent.message().iter_parts()])
         self.assertNotIn('data:image', html_body)
         self.assertIn('cid:chart_alltime_category', html_body)
         # The charts are attached as inline images with matching
@@ -900,7 +902,9 @@ class JobCompletionEmailTest(TestCase):
         # cid: references in the HTML - not data: URIs, and not ordinary
         # (non-inline) file attachments - see reports.py/tasks.py's
         # daily-report email for why this exact structure matters.
-        self.assertEqual(msg.mixed_subtype, 'related')
+        self.assertIn(
+            'multipart/related',
+            [p.get_content_type() for p in msg.message().iter_parts()])
         self.assertNotIn('data:image', html_body)
         self.assertEqual(len(msg.attachments), 2)
         for attachment in msg.attachments:

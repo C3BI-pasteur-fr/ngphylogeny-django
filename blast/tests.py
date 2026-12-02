@@ -474,7 +474,9 @@ class BlastCompletionEmailTest(TestCase):
         # Same multipart/related + inline logo structure as the workflow
         # job-completion email - see JobCompletionEmailTest's own version
         # of this check for why it matters.
-        self.assertEqual(msg.mixed_subtype, 'related')
+        self.assertIn(
+            'multipart/related',
+            [p.get_content_type() for p in msg.message().iter_parts()])
         self.assertNotIn('data:image', html_body)
         self.assertEqual(len(msg.attachments), 2)
 

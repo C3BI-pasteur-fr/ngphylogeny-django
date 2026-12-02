@@ -126,3 +126,31 @@ class PowCaptchaFormMixinTest(TestCase):
         self.assertIn('var concurrency = %d;' % SOLVE_CONCURRENCY, html)
         self.assertIn('id_pow_token', html)
         self.assertIn('id_pow_nonce', html)
+
+
+class BiofileAlphabetAndRegexTest(TestCase):
+    """
+    Guards utils/biofile.py after removing Biopython's deprecated
+    Bio.Alphabet (replaced by Bio.Data.IUPACData) and fixing the
+    mid-pattern (?i) regex rejected by Python 3.11+.
+    """
+
+    def test_check_nt_and_check_aa(self):
+        from utils import biofile
+        self.assertTrue(biofile.check_nt('ACGTNacgt'))
+        self.assertTrue(biofile.check_nt('ACGUN'))
+        self.assertFalse(biofile.check_nt('MKTLLIFG'))
+        self.assertTrue(biofile.check_aa('MKTLLIFG'))
+        self.assertFalse(biofile.check_aa('MKT123!'))
+
+    def test_translate_forward_and_reverse(self):
+        from utils import biofile
+        self.assertEqual(biofile.translate('ATGGCC', 1), 'MA')
+        self.assertEqual(biofile.translate('GGCCAT', -1), 'MA')
+
+    def test_newick_clean_strips_bl_ord_id_case_insensitively(self):
+        from utils import biofile
+        cleaned = biofile.newick_clean('gnl|bl_ord_id|42 seq1 [Homo sapiens]')
+        self.assertNotIn('bl_ord_id', cleaned.lower())
+        self.assertIn('seq1', cleaned)
+        self.assertIn('Homo_sapiens', cleaned)

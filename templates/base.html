@@ -88,8 +88,12 @@
             {% endblock %}
             <li class="user navbar-right">
                 {%if user.is_authenticated %}
-                <a href="{% url 'logout' %}">
-                    <span class="glyphicon glyphicon-log-out"></span> Logout</a>
+                <form method="post" action="{% url 'logout' %}" class="navbar-logout-form">
+                    {% csrf_token %}
+                    <button type="submit" class="navbar-logout-btn">
+                        <span class="glyphicon glyphicon-log-out"></span> Logout
+                    </button>
+                </form>
             </li>
             {% if request.user.is_superuser %}
             <li class="user navbar-right">

@@ -487,3 +487,26 @@ class AccountCreationAntiSpamTest(TestCase):
         invalid.assert_called_once_with(form)
         form.add_error.assert_called_once()
         self.assertEqual(User.objects.filter(username='newbie').count(), 0)
+
+
+class LogoutPostTest(TestCase):
+    """
+    Django 5.0+ removed GET support on LogoutView (returns 405). The
+    navbar logout control in templates/base.html must submit via POST
+    and actually log the user out.
+    """
+
+    def test_navbar_renders_post_logout_form_and_logs_out(self):
+        User.objects.create_user('alice', password='secretpass')
+        self.client.login(username='alice', password='secretpass')
+
+        home = self.client.get('/')
+        self.assertEqual(home.status_code, 200)
+        body = home.content.decode()
+        self.assertIn('<form method="post" action="/account/logout"', body)
+        self.assertNotIn('<a href="/account/logout">', body)
+
+        resp = self.client.post(reverse('logout'))
+        self.assertEqual(resp.status_code, 302)
+        self.assertEqual(resp.url, '/')
+        self.assertNotIn('_auth_user_id', self.client.session)

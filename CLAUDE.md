@@ -14,13 +14,11 @@ through both this Django app *and* what it's asking the Galaxy server to do
 
 ## Commands
 
-Stack: Python 3.8, Django 4.2, Celery 5 + Redis.
+Stack: Python 3.13, Django 6.1, Celery 5 + Redis.
 
 ```bash
-# Install deps (numpy must land before biopython, which needs it at build time
-# and doesn't declare it — a plain `pip install -r requirement.txt` can fail
-# on a clean env depending on pip's resolution order)
-pip install numpy==1.24.4
+# Install deps (setuptools needed when building uwsgi from sdist on Python 3.12+)
+pip install setuptools
 pip install -r requirement.txt
 
 # Local dev DB: sqlite unless NGPHYLO_DATABASE_HOST is set (see settings/local.py)
@@ -41,12 +39,11 @@ flake8 --select=E9,F63,F7,F82 --exclude=migrations .
 ```
 
 GitLab CI (`.gitlab-ci.yml`) runs exactly `flake8` then
-`makemigrations && migrate && check && test` on `python:3.8-buster`, then
-`build` and the deploy jobs (see "Kubernetes deployment" below). Debian buster
-is EOL, so both `.gitlab-ci.yml`'s `before_script` and the `Dockerfile` point
-apt at `snapshot.debian.org`. Keep CI's apt commands on separate lines: in an
-`&&` chain, a failing `apt-get update` doesn't fail the job, which is how it
-failed unnoticed.
+`makemigrations && migrate && check && test` on `python:3.13-bookworm`,
+then `build` and the deploy jobs (see "Kubernetes deployment" below).
+Keep CI's apt commands on separate lines: in an `&&` chain, a failing
+`apt-get update` doesn't fail the job, which is how it failed unnoticed
+back when the image was on EOL Debian buster.
 
 ### One-time / operational management commands
 
@@ -184,23 +181,17 @@ Galaxy jobs. If you're touching upload/import/tool-linking code, don't
 trust `manage.py test` alone — these paths need an actual Galaxy to run
 against.
 
-### Known dependency ceilings (don't casually bump these)
+### Dependency notes
 
-- **`biopython==1.70`** is pinned and can't be bumped past Python 3.9: its
-  `Bio.trie` C extension assigns through the `Py_TYPE()` macro, which CPython
-  3.10 made illegal. Bumping biopython also means removing all
-  `Bio.Alphabet` usage (`blast/msa.py`, `utils/biofile.py`,
-  `blast/tasks.py`) since that module was removed in biopython ≥1.78. This
-  is why the project is pinned to Python 3.8 rather than something newer.
-- **`celery[redis]==5.4.0`**, **`bioblend==1.4.0`** were bumped from very old
-  pins (4.4.7, 0.10) as part of this project's Python 2→3 / Django
-  1.11→4.2 migration. `bioblend`'s runtime behavior has since been verified
-  live both against the real production Galaxy server (`galaxy.pasteur.fr`
-  — auth moved from `?key=` query params to an `x-api-key` header,
-  `get_tools`/`get_histories`, `Workflow.fetch_details()`/`show_workflow()`,
-  `Workflow.duplicate()`/`import_workflow_dict`) and end to end against a
-  local Galaxy 25.1 running a real oneclick workflow (see "Code paths only
-  a real Galaxy run exercises" above) — both confirmed working.
+- **Upgraded to Python 3.13 / Django 6.1.3 / Biopython 1.88 / `bibtexparser`
+  2.1.0 / `django-crispy-forms` 2.7 + `crispy-bootstrap3` 2024.1 /
+  `bioblend` 1.9.0 / `celery[redis]` 5.7.0** on 2026-12-02 (see section at
+  the end of this file). The old `biopython==1.70` / `Bio.Alphabet` /
+  Python 3.8 ceiling is gone.
+- `django-crispy-forms>=2.0` split Bootstrap 3 templates into the separate
+  `crispy-bootstrap3` package (`INSTALLED_APPS` + `CRISPY_ALLOWED_TEMPLATE_PACKS`).
+- `uwsgi==2.0.31` needs `setuptools` installed before `pip install -r
+  requirement.txt` when building its sdist on Python 3.12+.
 
 ### Docker
 
@@ -5076,3 +5067,50 @@ Every encoded Galaxy ID from before the outage, however, returned
   `history` value was prefixed with `ifb_` (20 chars, fitting
   `varchar(20)`). Tracked in untracked `ifb_vm344_imported_*_ids.txt`;
   see `IFB_CLOUD.md` for the wind-down Caddy redirect and import notes.
+
+### Python 3.13 + Django 6.1.3 + dependency upgrade (2026-12-02)
+
+Moved off EOL Python 3.8 / Debian Buster / Django 4.2 / Biopython 1.70 to
+`python:3.13-bookworm`, `Django==6.1.3`, `biopython==1.88`,
+`bibtexparser==2.1.0`, `django-crispy-forms==2.7` + `crispy-bootstrap3==2024.1`,
+`django-formtools==2.7`, `bioblend==1.9.0`, `celery[redis]==5.7.0`,
+`matplotlib==3.11.2`, `whitenoise==6.12.0`, `psycopg2==2.9.13`,
+`numpy==2.5.5`, `markdown2==2.5.6`, `python-slugify==9.2.0`,
+`python_magic==0.4.27`, `PyYAML==6.0.4`, `certifi==2026.11.20`. Drops the
+EOL Buster `snapshot.debian.org` and `certifi` CA-bundle hacks from
+`Dockerfile`/`.gitlab-ci.yml`.
+
+Code changes required by the upgrade:
+- **Biopython 1.88 + Python 3.13**: removed `Bio.Alphabet` from
+  `blast/msa.py` (unused) and `utils/biofile.py` (switched to
+  `Bio.Data.IUPACData` letter constants, verified identical to the old
+  IUPAC alphabets, and dropped `generic_dna` from `Seq(...)`); moved
+  mid-pattern `(?i)` to the start of the regex in `biofile.newick_clean()`
+  (Python 3.11+ `re.error`); wrapped `SeqIO.parse(..., "fasta")` in
+  `biofile.valid_fasta()` to catch `ValueError` (Biopython >=1.80 raises
+  on non-FASTA/leading garbage lines instead of returning 0 records);
+  fixed raw-string `SyntaxWarning`s in `blast/models.py`/`utils/biofile.py`.
+- **`bibtexparser` 2.1.0**: migrated `tools.models.Citation` from v1
+  (`BibTexParser` + `convert_to_unicode` + `loads()`) to v2
+  (`bibtexparser.parse_string()` with `NormalizeFieldKeys()` +
+  `LatexDecodingMiddleware()`). v2 gracefully parses bare non-standard
+  month tokens (`month=june,`) instead of crashing, while genuinely broken
+  BibTeX lands in `library.failed_blocks` and still degrades to `[]`/`""`.
+- **Django 6.1.3 + `django-crispy-forms` 2.7**: replaced removed
+  `STATICFILES_STORAGE` with `STORAGES`; removed `USE_L10N` and inert
+  `default_app_config` entries; added `crispy_bootstrap3` +
+  `CRISPY_ALLOWED_TEMPLATE_PACKS`; converted the navbar Logout link in
+  `templates/base.html` to a POST form (`LogoutView` removed GET in
+  Django 5.0); replaced removed `EmailMessage.mixed_subtype = 'related'`
+  + deprecated `MIMEImage` in `workspace/emails.py` and `workspace/tasks.py`
+  with `RelatedEmailMultiAlternatives` + `email.message.MIMEPart`
+  (RFC 2387 `multipart/alternative` -> `multipart/related` around the HTML
+  part).
+
+Verified in a fresh Python 3.13.18 env: `flake8` clean, `makemigrations`
+shows zero schema drift, `manage.py check` clean, `350/350` tests pass,
+`collectstatic` with whitenoise under `settings.prod` succeeds (`380`
+files), WSGI/Celery apps import cleanly, and `bioblend 1.9.0` smoke-tested
+live against `galaxy.pasteur.fr`. Note: Django 6.1 emits
+`RemovedInDjango2028Warning` for `EMAIL_HOST*` settings (migrate to
+`MAILERS` before Django 2028).

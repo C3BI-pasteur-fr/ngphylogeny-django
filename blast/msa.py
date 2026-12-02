@@ -1,4 +1,3 @@
-from Bio.Alphabet import generic_dna
 import logging
 
 class PseudoMSA:
