@@ -133,6 +133,7 @@
             {% if tool.description %}{{ tool.description }}{% endif %}
         </div>
         <div class="d-flex align-items-center gap-2">
+            {% if tool.pk %}
             <button type="button"
                     class="btn btn-outline-secondary btn-sm tool-info-btn"
                     data-info-url="{% url 'tool_info' tool.pk %}"
@@ -141,6 +142,7 @@
                     data-tool-version="{{ tool.version }}">
                 <i class="bi bi-info-circle-fill" style="color: var(--ngp-primary);"></i> Tool info
             </button>
+            {% endif %}
             <a href="{% url 'tools' %}" class="btn btn-outline-secondary btn-sm">
                 <i class="bi bi-arrow-left"></i> All tools
             </a>
