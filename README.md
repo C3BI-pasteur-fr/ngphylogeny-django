@@ -6,6 +6,18 @@ drives a separate [Galaxy](https://galaxyproject.org/) server (via the
 `bioblend` API client) to run the actual tools (alignment, tree building,
 bootstrapping, BLAST, etc.) and tracks job status/results locally.
 
+## Features & Stack
+
+- **Backend**: Python 3.13, Django 6.1, Celery 5 + Redis, PostgreSQL (SQLite fallback for local dev), `bioblend`, Biopython 1.88.
+- **Frontend**: Bootstrap 5.3.9, Bootstrap Icons 1.13.2, DataTables 3.1.6, and `phylotree-2.6.0` — all vendored locally under `assets/vendor/` (no external script/CSS CDNs) with custom vector SVG iconography (`assets/images/` and `assets/images/wmaker/`).
+- **Analysis interfaces**:
+  - **One Click** (`/workflows/oneclick/`): curated phylogenetic pipelines with default parameters.
+  - **Advanced** (`/workflows/advanced/`): curated pipelines with full per-tool parameter configuration.
+  - **A la Carte** (`/workflows/alacarte`): step-by-step custom pipeline builder.
+  - **Standalone Tools** (`/tools/`): filterable/searchable tool catalog with a `bio.tools`-enriched tool information modal (`GET /tools/tool/<pk>/info`).
+  - **BLAST Homolog Search** (`/blast/`): NCBI or Pasteur Galaxy BLAST with quick tree pruning and direct import into phylogenetic workflows.
+  - **Workspace** (`/workspace/`): live step-chain progress tracking, provenance/RO-Crate export, interactive tree preview, and session/account history management.
+
 # Installation
 
 NGPhylogeny.fr requires python 3.13 (see the Dockerfile).

@@ -5199,3 +5199,51 @@ unpkg, served by WhiteNoise):
     `.gitlab-ci.yml`, `README.md`, `docker-compose.dev.yml`, `manifest.yaml`,
     and comments) so GitHub's dependency graph indexes all 19 Python
     packages and auto-closed all 25 stale Dependabot alerts (`0` open).
+- **Page-by-page UI & vector icon redesign (2026-12-02, `b4e3dba`..`2ae3302`)**:
+  - **A la Carte** (`templates/workflows/workflows_alacarte.html`): replaced
+    legacy raster PNGs (deleted `assets/images/wmaker/{algn,clean,input,model,tree,visu}.png`)
+    with cohesive 64×64 vector SVGs (`algn`, `clean`, `tree`, `model`, `visu`,
+    plus `conve` and `boot`) in the calm NGPhylogeny palette (`#eef3f8`,
+    `#2c3e50`, `#3b6998`, `#2a8f7a`, `#d98a3c`). Rebuilt as 4 equal-height
+    numbered `.alacarte-step-card` columns with custom selectable tool rows
+    (click-again-to-deselect preserved; `i` modal button kept as a sibling of
+    `<label>` so inspecting a tool never toggles selection) and a unified
+    bottom **Workflow preview** card (`.alacarte-preview-card`) with live step
+    counter, inline optional name input, and launch button.
+  - **OneClick, Advanced & Advanced Configuration** (`workflows_list.html`,
+    `workflows_oneclick_list.html`, `workflows_advanced_list.html`,
+    `workflows_adv_singlepage_form.html`, `workflow_overview.html`,
+    `assets/css/workflows_form.css`, `data/forms.py`): replaced the legacy
+    gray `.sidenav` column with a full-width responsive `.wk-picker-grid` of
+    selectable cards showing compact tool-chip pipeline summaries; wrapped the
+    skeleton in the unified `.alacarte-preview-card` with 20×20 step SVG icons
+    across OneClick, Advanced, and A la Carte; integrated the **Configure
+    workflow** CTA into the Advanced preview card; modernized
+    `workflows_form.css` `.accordion` panels (scoped `.accordion.active`,
+    Bootstrap Icons chevrons, sticky step nav) and changed `UploadForm`'s
+    `Example` button from `btn-info` to `btn-outline-primary`.
+  - **Available Tools & standalone tool form** (`templates/tools/tool_list.html`,
+    `templates/tools/tool_form.html`): replaced the 4-column table with a
+    full-width compact `.tools-card-grid` grouped by category (with category
+    filter pills, live search, category SVG icons, and `bio.tools` modal
+    button); converted `tool_form.html` to full-width `.container` cards with
+    a **Tool info** modal button guarded by `{% if tool.pk %}` (required
+    because `NGPhylogeny_fr.tests.UploadSizeLimitTest` renders
+    `tools/tool_form.html` directly without `tool` in context).
+  - **Phylogeny Analysis hub & Home workflow mode cards**
+    (`templates/phylogeny_analysis_choices.html`,
+    `templates/include/phylogeny_analysis_list.html`, `assets/css/home.css`,
+    `assets/css/custom.css`): replaced legacy glossy `assets/images/{oneclick,custom,build}.svg`
+    and added `assets/images/blast.svg` in the unified SVG style; moved card
+    styles from `home.css` into `custom.css` so `/analysis` and `/` render
+    identically, and added a secondary strip on `/analysis` linking to
+    **BLAST Homolog Search** and **Standalone Tools**.
+  - **BLAST search & result pages** (`blast/forms.py`,
+    `templates/blast/blast.html`, `templates/blast/result.html`): full-width
+    two-column search card (full-height sequence textarea aligned with the
+    parameter column, single-line threshold row, session runs table),
+    modernized result/tree/hit cards, and three legacy bug fixes: removed the
+    duplicate `select#id_program` AJAX change listener, switched **Load
+    example** from `.text()` to `.val()` so it works after manual edits, and
+    set `FormHelper.form_tag = False` in `BlastForm` to eliminate nested
+    `<form>` tags. All `354/354` tests verified passing.
