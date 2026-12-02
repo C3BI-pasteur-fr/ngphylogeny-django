@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Alignment Curation">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#eef3f8" stroke="#cbd5e1" stroke-width="1.5"/>
+  <!-- Left trimmed/faded columns -->
+  <g opacity="0.32">
+    <rect x="10" y="16" width="6" height="4" rx="1.2" fill="#64748b"/>
+    <rect x="10" y="23" width="6" height="4" rx="1.2" fill="#64748b"/>
+    <rect x="10" y="30" width="6" height="4" rx="1.2" fill="#64748b"/>
+    <rect x="10" y="37" width="6" height="4" rx="1.2" fill="#64748b"/>
+  </g>
+  <!-- Retained conserved core block -->
+  <rect x="20" y="13" width="24" height="31" rx="3" fill="#ffffff" stroke="#3b6998" stroke-width="1.5" stroke-dasharray="3 2"/>
+  <g>
+    <rect x="23" y="16" width="8" height="4" rx="1.2" fill="#3b6998"/>
+    <rect x="33" y="16" width="8" height="4" rx="1.2" fill="#2a8f7a"/>
+    <rect x="23" y="23" width="8" height="4" rx="1.2" fill="#3b6998"/>
+    <rect x="33" y="23" width="8" height="4" rx="1.2" fill="#2a8f7a"/>
+    <rect x="23" y="30" width="8" height="4" rx="1.2" fill="#3b6998"/>
+    <rect x="33" y="30" width="8" height="4" rx="1.2" fill="#2a8f7a"/>
+    <rect x="23" y="37" width="8" height="4" rx="1.2" fill="#3b6998"/>
+    <rect x="33" y="37" width="8" height="4" rx="1.2" fill="#2a8f7a"/>
+  </g>
+  <!-- Right trimmed/faded columns -->
+  <g opacity="0.32">
+    <rect x="48" y="16" width="6" height="4" rx="1.2" fill="#64748b"/>
+    <rect x="48" y="23" width="6" height="4" rx="1.2" fill="#64748b"/>
+    <rect x="48" y="30" width="6" height="4" rx="1.2" fill="#64748b"/>
+    <rect x="48" y="37" width="6" height="4" rx="1.2" fill="#64748b"/>
+  </g>
+  <!-- Minimalist scissors accent at bottom -->
+  <g stroke="#2c3e50" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <circle cx="24" cy="52" r="3"/>
+    <circle cx="40" cy="52" r="3"/>
+    <line x1="26.5" y1="50.2" x2="37" y2="45"/>
+    <line x1="37.5" y1="50.2" x2="27" y2="45"/>
+  </g>
+</svg>

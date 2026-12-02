@@ -3,134 +3,194 @@
 {% load static %}
 {% block stylesheet %}
     <script>
+        function update_skeleton_state() {
+            var count = $('input.alacarte-radio:checked').length;
+            $('#wk-empty-hint').toggle(count === 0);
+            $('#submit1').prop('disabled', count === 0);
+            $('#wk-step-count').text(
+                count === 0 ? 'No tools selected' : (count + (count === 1 ? ' step selected' : ' steps selected'))
+            );
+        }
+
         function deselect_tool(radio) {
             $(radio).prop('checked', false);
-            $(radio).parent().removeClass('active btn-primary text-white').addClass('btn-outline-secondary');
+            $(radio).closest('.alacarte-tool-item').removeClass('is-selected');
             $('#' + $(radio).attr('data-target')).hide().empty();
+            update_skeleton_state();
+        }
+
+        function sync_selection_ui() {
+            $('.alacarte-tool-item').removeClass('is-selected');
+            $('input.alacarte-radio:checked').each(function () {
+                $(this).closest('.alacarte-tool-item').addClass('is-selected');
+            });
+            update_skeleton_state();
         }
 
         $(function () {
-            $('input:radio:checked').each(function () {
-                $('#' + $(this).attr('data-target')).show().empty().append($('#' + $(this).attr('data-panel')).clone().css('display', 'flex'));
-                $(this).parent().removeClass('btn-outline-secondary').addClass('active btn-primary text-white');
+            $('input.alacarte-radio:checked').each(function () {
+                $('#' + $(this).attr('data-target')).show().empty()
+                    .append($('#' + $(this).attr('data-panel')).clone().css('display', 'flex'));
             });
-            $('input:radio').change(function () {
-                $('input:radio').parent().removeClass('active btn-primary text-white').addClass('btn-outline-secondary');
-                $('input:radio:checked').parent().removeClass('btn-outline-secondary').addClass('active btn-primary text-white');
+            sync_selection_ui();
+
+            $('input.alacarte-radio').change(function () {
+                sync_selection_ui();
                 if ($(this).is(':checked')) {
-                    $('#' + $(this).attr('data-target')).show().empty().append($('#' + $(this).attr('data-panel')).clone().css('display', 'flex'));
+                    $('#' + $(this).attr('data-target')).show().empty()
+                        .append($('#' + $(this).attr('data-panel')).clone().css('display', 'flex'));
                 }
             });
+
             // Radio buttons can't be unchecked by clicking them again
             // natively - track whether a tool was already selected
             // right before the click, and if so, deselect it instead
-            // (removing it from the workflow skeleton below) rather
-            // than leaving it checked.
-            $('.workflow-tool').on('mousedown', function () {
-                $(this).data('was-checked', $(this).find('input:radio').is(':checked'));
+            // (removing it from the workflow skeleton below).
+            $('.alacarte-tool-label').on('mousedown', function () {
+                var radio = $('#' + $(this).attr('for'));
+                $(this).data('was-checked', radio.is(':checked'));
             });
-            $('.workflow-tool').on('click', function (e) {
+            $('.alacarte-tool-label').on('click', function (e) {
                 if ($(this).data('was-checked')) {
                     e.preventDefault();
-                    deselect_tool($(this).find('input:radio'));
+                    deselect_tool($('#' + $(this).attr('for')));
                 }
             });
-            $('#wkname').change(function () {
-                $("input[name='wkname']").val($('#wkname').val());
+
+            $('#wkname').on('input change', function () {
+                $("input[name='wkname']").val($(this).val());
             });
-            $("#submit1").click(function () {
-                $("#wkform").submit();
+            $('#submit1').click(function () {
+                $("input[name='wkname']").val($('#wkname').val());
+                $('#wkform').submit();
             });
         });
-    </script>
-    <script>
+
         function remove_panel(obj) {
             var panel_id = $(obj).closest('[id^="toolbox-"]').attr('id');
             deselect_tool($('[data-panel="' + panel_id + '"]'));
         }
     </script>
-
 {% endblock %}
 {% block title %}
     A La Carte
-    <span class="small">Using the workflow maker, customize your workflow by selecting the right tools</span>
+    <span class="small text-muted">Customize your workflow step by step</span>
 {% endblock %}
 {% block xl-content %}
-<div class="mt-3">
-    <h3 class="text-start"><i class="bi bi-chevron-right small"></i> Name</h3>
-    <div class="input-group input-group-lg mb-3">
-        <span class="input-group-text">
-            <i class="bi bi-pencil-fill"></i>
-        </span>
-        <input id='wkname' class="form-control" placeholder="Workflow name.." type="text">
-    </div>
-    <hr>
+<div class="alacarte-page mt-3">
+    <p class="text-muted mb-3">
+        Pick one tool per step you want to include (steps are optional — click a selected tool again to remove it, or click <i class="bi bi-info-circle-fill" style="color: var(--ngp-primary);"></i> to inspect a tool's details).
+    </p>
 
-    <h3 class="text-start"><i class="bi bi-chevron-right small"></i> Tools</h3>
-    <div class="row g-3 mb-3">
+    <div class="row g-3 mb-4">
         {% for step in workflow|dictsort:"step" %}
-        <div class="col-md-3 text-center">
-            {% for e in step.group %}
-            {% if forloop.first %}
-            <span class="badge ngp-step-badge">{{ forloop.parentloop.counter }}</span><img
-                src="{% static 'images/wmaker/' %}{{e.flag.name}}.png ">
-            {% endif %}
-            <hr>
-            <span class="workflow-step text-center">{{ e.flag.verbose_name }}</span>
-            <hr>
-            <div class="btn-group-vertical w-100" role="group">
-                {% for tool in e.tools|dictsort:"rank" %}
-                <label class="btn btn-outline-secondary workflow-tool" for="radio-{{ tool.pk }}">
-                    <input type="radio"
-                           id="radio-{{ tool.pk }}"
-                           name="radio-{{ step.step }}"
-                           data-panel="toolbox-{{ tool.pk }}"
-                           data-target="wk-display-{{ step.step }}">
-                    {# tool panel #}
-                    <div id="toolbox-{{ tool.pk }}" class="wk-skeleton-step" style="display:none;">
-                        <span class="wk-skeleton-arrow" aria-hidden="true">&rarr;</span>
-                        <div class="card ngp-card wk-skeleton-card">
-                            <div class="card-header d-flex justify-content-between align-items-center">
-                                <span class="wk-skeleton-title">{{ tool.name }}</span>
-                                <button type="button" class="btn-close"
-                                        aria-label="Close"
-                                        onclick="remove_panel(this);"></button>
+        <div class="col-md-3 col-sm-6">
+            <div class="alacarte-step-card h-100">
+                {% for e in step.group %}
+                {% if forloop.first %}
+                <div class="alacarte-step-header">
+                    <span class="alacarte-step-num">{{ forloop.parentloop.counter }}</span>
+                    <img class="alacarte-step-icon"
+                         src="{% static 'images/wmaker/' %}{{ e.flag.name }}.svg"
+                         alt="{{ e.flag.verbose_name }}"
+                         width="52" height="52"/>
+                    <div class="alacarte-step-title">{{ e.flag.verbose_name }}</div>
+                </div>
+                {% else %}
+                <div class="alacarte-substep-title">{{ e.flag.verbose_name }}</div>
+                {% endif %}
+                <div class="alacarte-tool-list">
+                    {% for tool in e.tools|dictsort:"rank" %}
+                    <div class="alacarte-tool-item">
+                        <input type="radio"
+                               class="alacarte-radio visually-hidden"
+                               id="radio-{{ tool.pk }}"
+                               name="radio-{{ step.step }}"
+                               data-panel="toolbox-{{ tool.pk }}"
+                               data-target="wk-display-{{ step.step }}">
+                        <label class="alacarte-tool-label" for="radio-{{ tool.pk }}">
+                            <span class="alacarte-check" aria-hidden="true">
+                                <i class="bi bi-check-lg"></i>
+                            </span>
+                            <span class="alacarte-tool-name">{{ tool.name }}</span>
+                        </label>
+                        <button type="button"
+                                class="btn btn-link p-0 lh-1 tool-info-btn alacarte-info-btn"
+                                data-info-url="{% url 'tool_info' tool.pk %}"
+                                data-form-url="{% url 'tool_form' tool.pk %}"
+                                data-tool-name="{{ tool.name }}"
+                                data-tool-version="{{ tool.version }}"
+                                title="Tool information"
+                                aria-label="Tool information for {{ tool.name }}">
+                            <i class="bi bi-info-circle"></i>
+                        </button>
+                        {# Hidden skeleton card template cloned into #wkform when selected #}
+                        <div id="toolbox-{{ tool.pk }}" class="wk-skeleton-step" style="display:none;">
+                            <span class="wk-skeleton-arrow" aria-hidden="true">&rarr;</span>
+                            <div class="card ngp-card wk-skeleton-card">
+                                <div class="card-header d-flex justify-content-between align-items-center">
+                                    <span class="wk-skeleton-title">{{ tool.name }}</span>
+                                    <button type="button" class="btn-close"
+                                            aria-label="Close"
+                                            onclick="remove_panel(this);"></button>
+                                </div>
+                                <div class="card-body">
+                                    <div class="wk-skeleton-category">{{ e.flag.verbose_name }}</div>
+                                    <div>{{ tool.description }}</div>
+                                </div>
+                                <input name="{{ e.flag.name }}" value="{{ tool.pk }}" hidden/>
                             </div>
-                            <div class="card-body">{{ tool.description }}</div>
-                            <input name="{{ e.flag.name }}" value="{{ tool.pk }}" hidden/>
                         </div>
                     </div>
-                    {# end tool panel #}
-                    {{ tool.name }}
-		</label>
+                    {% endfor %}
+                </div>
                 {% endfor %}
             </div>
-            {% endfor %}
         </div>
         {% endfor %}
     </div>
 
-    <h3><i class="bi bi-chevron-right small"></i> Workflow skeleton</h3>
-    <form id="wkform" action="" method="post">
-        {% csrf_token %}
-        <input name=wkname type="hidden" value="">
-        <div id="mini-wk" class="wk-skeleton-row">
-            <div class="wk-skeleton-input">
-                <div class="card ngp-card wk-skeleton-card">
-                    <div class="card-header">Input</div>
-                    <div class="card-body">Sequences</div>
-                </div>
+    <div class="card ngp-card alacarte-preview-card">
+        <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <div class="d-flex align-items-center gap-2">
+                <i class="bi bi-diagram-3"></i>
+                <span>Workflow preview</span>
+                <span id="wk-step-count" class="badge text-bg-secondary fw-normal">No tools selected</span>
             </div>
-            {% for step in workflow|dictsort:"step" %}
-            <div id='wk-display-{{ step.step }}' class="wk-skeleton-slot" style="display:none"></div>
-            {% endfor %}
+            <div class="alacarte-launch-controls">
+                <div class="input-group input-group-sm alacarte-name-input">
+                    <span class="input-group-text" title="Optional workflow name">
+                        <i class="bi bi-pencil"></i>
+                    </span>
+                    <input id="wkname" class="form-control" placeholder="Workflow name (optional)" type="text">
+                </div>
+                <button id="submit1" type="button" class="btn btn-primary btn-sm" disabled>
+                    <i class="bi bi-play-circle-fill"></i> Create workflow
+                </button>
+            </div>
         </div>
-    </form>
-
-    <div class="mt-3">
-        <button id="submit1" type="submit" class="btn btn-primary" name="run" value="Build workflow">
-            <i class="bi bi-play-circle-fill"></i> Create workflow
-        </button>
+        <div class="card-body">
+            <form id="wkform" action="" method="post">
+                {% csrf_token %}
+                <input name="wkname" type="hidden" value="">
+                <div id="mini-wk" class="wk-skeleton-row">
+                    <div class="wk-skeleton-input">
+                        <div class="card ngp-card wk-skeleton-card">
+                            <div class="card-header">Input</div>
+                            <div class="card-body">Sequences</div>
+                        </div>
+                    </div>
+                    <div id="wk-empty-hint" class="alacarte-empty-hint">
+                        <i class="bi bi-arrow-up-circle"></i>
+                        <span>Select one or more tools above to assemble your workflow</span>
+                    </div>
+                    {% for step in workflow|dictsort:"step" %}
+                    <div id="wk-display-{{ step.step }}" class="wk-skeleton-slot" style="display:none"></div>
+                    {% endfor %}
+                </div>
+            </form>
+        </div>
     </div>
 </div>
+{% include "tools/include/tool_info_modal.html" %}
 {% endblock xl-content %}

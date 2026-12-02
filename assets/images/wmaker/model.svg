@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Evolutionary Model">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#eef3f8" stroke="#cbd5e1" stroke-width="1.5"/>
+  <!-- Substitution matrix / model grid -->
+  <g stroke="#3b6998" stroke-width="1.5" fill="#ffffff">
+    <rect x="13" y="13" width="11" height="11" rx="2"/>
+    <rect x="26.5" y="13" width="11" height="11" rx="2" fill="#dbe7f3"/>
+    <rect x="40" y="13" width="11" height="11" rx="2"/>
+    <rect x="13" y="26.5" width="11" height="11" rx="2" fill="#dbe7f3"/>
+    <rect x="26.5" y="26.5" width="11" height="11" rx="2" fill="#2a8f7a"/>
+    <rect x="40" y="26.5" width="11" height="11" rx="2" fill="#dbe7f3"/>
+    <rect x="13" y="40" width="11" height="11" rx="2"/>
+    <rect x="26.5" y="40" width="11" height="11" rx="2" fill="#dbe7f3"/>
+    <rect x="40" y="40" width="11" height="11" rx="2" fill="#3b6998"/>
+  </g>
+</svg>

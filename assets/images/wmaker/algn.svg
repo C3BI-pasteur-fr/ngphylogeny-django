@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Multiple Alignment">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#eef3f8" stroke="#cbd5e1" stroke-width="1.5"/>
+  <!-- Aligned sequence tracks with conserved color columns -->
+  <g rx="2">
+    <!-- Row 1 -->
+    <rect x="11" y="15" width="7" height="4.5" rx="1.5" fill="#3b6998"/>
+    <rect x="20" y="15" width="7" height="4.5" rx="1.5" fill="#2a8f7a"/>
+    <rect x="29" y="15" width="7" height="4.5" rx="1.5" fill="#d98a3c"/>
+    <rect x="38" y="15" width="7" height="4.5" rx="1.5" fill="#5b7c99"/>
+    <rect x="47" y="15" width="6" height="4.5" rx="1.5" fill="#3b6998"/>
+    <!-- Row 2 -->
+    <rect x="11" y="23" width="7" height="4.5" rx="1.5" fill="#3b6998"/>
+    <rect x="20" y="23" width="7" height="4.5" rx="1.5" fill="#2a8f7a"/>
+    <rect x="29" y="23" width="7" height="4.5" rx="1.5" fill="#cbd5e1"/>
+    <rect x="38" y="23" width="7" height="4.5" rx="1.5" fill="#5b7c99"/>
+    <rect x="47" y="23" width="6" height="4.5" rx="1.5" fill="#3b6998"/>
+    <!-- Row 3 -->
+    <rect x="11" y="31" width="7" height="4.5" rx="1.5" fill="#3b6998"/>
+    <rect x="20" y="31" width="7" height="4.5" rx="1.5" fill="#2a8f7a"/>
+    <rect x="29" y="31" width="7" height="4.5" rx="1.5" fill="#d98a3c"/>
+    <rect x="38" y="31" width="7" height="4.5" rx="1.5" fill="#5b7c99"/>
+    <rect x="47" y="31" width="6" height="4.5" rx="1.5" fill="#cbd5e1"/>
+    <!-- Row 4 -->
+    <rect x="11" y="39" width="7" height="4.5" rx="1.5" fill="#cbd5e1"/>
+    <rect x="20" y="39" width="7" height="4.5" rx="1.5" fill="#2a8f7a"/>
+    <rect x="29" y="39" width="7" height="4.5" rx="1.5" fill="#d98a3c"/>
+    <rect x="38" y="39" width="7" height="4.5" rx="1.5" fill="#5b7c99"/>
+    <rect x="47" y="39" width="6" height="4.5" rx="1.5" fill="#3b6998"/>
+    <!-- Row 5 -->
+    <rect x="11" y="47" width="7" height="4.5" rx="1.5" fill="#3b6998"/>
+    <rect x="20" y="47" width="7" height="4.5" rx="1.5" fill="#2a8f7a"/>
+    <rect x="29" y="47" width="7" height="4.5" rx="1.5" fill="#d98a3c"/>
+    <rect x="38" y="47" width="7" height="4.5" rx="1.5" fill="#cbd5e1"/>
+    <rect x="47" y="47" width="6" height="4.5" rx="1.5" fill="#3b6998"/>
+  </g>
+</svg>
