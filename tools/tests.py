@@ -618,6 +618,11 @@ class ToolBioToolsAndInfoModalTest(TestCase):
         self.assertEqual(cands[0], 'explicit_id')
         self.assertIn('alientrimmer', cands)
         self.assertNotIn('shaman_tools', cands)
+        # TNT collides with an unrelated Bioconductor TnT visualization package
+        self.assertEqual(
+            biotools_candidates('TNT', 'toolshed.pasteur.fr/repos/dcorreia/tnt/tnt/1.5.0a_1'),
+            [],
+        )
 
     def test_tool_info_json_returns_local_and_biotools_metadata_and_caches(self):
         biotools_resp = Mock(status_code=200, json=lambda: {

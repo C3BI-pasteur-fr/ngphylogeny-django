@@ -24,6 +24,12 @@ BIOTOOLS_TIMEOUT_SECONDS = 4
 BIOTOOLS_CACHE_TTL = 60 * 60 * 24  # 24 hours
 _CACHE_MISS_SENTINEL = {'_not_found': True}
 
+# Slugs that collide with an unrelated bio.tools entry (e.g. "tnt" on
+# bio.tools is the Bioconductor TnT JS visualization wrapper, not Goloboff's
+# parsimony tool TNT, which has no bio.tools entry). Only skipped for
+# heuristic candidates - an explicit Galaxy bio.tools xref still wins.
+BIOTOOLS_EXCLUDED_HEURISTIC_SLUGS = frozenset({'tnt'})
+
 
 def extract_galaxy_biotools_xrefs(tool_json):
     """Return any explicit bio.tools identifiers from a Galaxy show_tool dict."""
@@ -66,13 +72,17 @@ def biotools_candidates(name, id_galaxy, galaxy_xrefs=None):
             slug.replace('-', ''),
         ])
 
+    explicit_xrefs = {x.strip().lower() for x in (galaxy_xrefs or []) if x and x.strip()}
     seen = set()
     candidates = []
     for cand in raw_candidates:
         norm = cand.strip().lower()
-        if norm and re.match(r'^[a-z0-9._-]+$', norm) and norm not in seen:
-            seen.add(norm)
-            candidates.append(norm)
+        if not norm or not re.match(r'^[a-z0-9._-]+$', norm) or norm in seen:
+            continue
+        if norm in BIOTOOLS_EXCLUDED_HEURISTIC_SLUGS and norm not in explicit_xrefs:
+            continue
+        seen.add(norm)
+        candidates.append(norm)
     return candidates
 
 
@@ -127,7 +137,7 @@ def fetch_biotools_info(tool, galaxy_xrefs=None):
     Fetch and cache bio.tools metadata for a Tool instance, or None if no
     matching bio.tools entry exists or bio.tools is unreachable.
     """
-    cache_key = 'tools:biotools:v1:%s' % tool.id_galaxy
+    cache_key = 'tools:biotools:v2:%s' % tool.id_galaxy
     cached = cache.get(cache_key)
     if cached is not None:
         return None if cached == _CACHE_MISS_SENTINEL else cached
