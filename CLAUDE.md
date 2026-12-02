@@ -5111,6 +5111,14 @@ Verified in a fresh Python 3.13.18 env: `flake8` clean, `makemigrations`
 shows zero schema drift, `manage.py check` clean, `350/350` tests pass,
 `collectstatic` with whitenoise under `settings.prod` succeeds (`380`
 files), WSGI/Celery apps import cleanly, and `bioblend 1.9.0` smoke-tested
-live against `galaxy.pasteur.fr`. Note: Django 6.1 emits
+live against `galaxy.pasteur.fr`. Deployed to `ngphylogenyfr-dev` and
+verified end to end with both a real OneClick workflow and a real Pasteur
+BLAST run (Galaxy submit, `checkblastruns` XML download, Biopython 1.88
+`NCBIXML` parsing, and NJ tree construction, clean worker logs). During
+dev BLAST testing, applied the previously-missing `blast_blastrun` DDL
+(`history`/`history_fileid` widened from `varchar(20)` to `varchar(250)`)
+on `ngphylogenyfr-dev` and verified `ngphylogenyfr-prod` already had
+`varchar(250)` on both columns with zero schema differences across all
+`public` tables between `dev` and `prod`. Note: Django 6.1 emits
 `RemovedInDjango2028Warning` for `EMAIL_HOST*` settings (migrate to
 `MAILERS` before Django 2028).

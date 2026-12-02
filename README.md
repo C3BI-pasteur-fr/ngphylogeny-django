@@ -22,6 +22,7 @@ conda activate ngphylo
 * Install all NGPhylogeny.fr dependencies:
 
 ```
+pip install setuptools
 pip install -r requirement.txt
 apt-get install redis-server # Ubuntu / Debian
 ```
@@ -97,8 +98,8 @@ python manage.py importworkflows --galaxyurl=http://url_galaxy:port --wfnamefile
 	2. Start celery
 	```
 	export PYTHONPATH=$PWD:$PYTHONPATH
-	celery multi start 3 -l INFO -c:2 1 -c:3 1 -Q:1 default -Q:2 ncbi_blast -Q:3 monitor --app=NGPhylogeny_fr.celery:app
-	celery beat --app=NGPhylogeny_fr.celery:app --loglevel=DEBUG --detach
+	celery --app=NGPhylogeny_fr.celery:app multi start 3 -l INFO -c:2 1 -c:3 1 -Q:1 default -Q:2 ncbi_blast -Q:3 monitor
+	celery --app=NGPhylogeny_fr.celery:app beat --loglevel=DEBUG --detach
 	```
 
 * Run the django server
@@ -154,8 +155,8 @@ to do it later against an already-running stack, `docker compose run init`
 By default the app runs with `DEBUG=True` (`NGPhylogeny_fr.settings.local`)
 so Django's dev server serves static files itself with no extra setup;
 override `NGPHYLO_SETTINGS_MODULE=NGPhylogeny_fr.settings.prod` for
-production-like behavior, but then something needs to serve `STATIC_ROOT`
-(`/static/`) separately - this compose file doesn't set that up.
+production-like behavior (WhiteNoise serves collected static files from
+`STATIC_ROOT` automatically via `STORAGES` in `settings/base.py`).
 
 ## Maintenance mode and BLAST server selection
 
@@ -382,14 +383,15 @@ Galaxy server (the Pasteur Galaxy server, for this deployment), same as
 every other deployment path in this repo.
 
 `deploy-dev` is live and confirmed working end to end against
-`ngphylogenyfr-dev` (a real OneClick workflow has been submitted and
-completed there). `deploy-prod` serves `ngphylogeny.fr` from
-`ngphylogenyfr-prod`, runs from `master`, and only starts when triggered
-by hand from the pipeline page. See CLAUDE.md's "Kubernetes deployment"
-section for the full detail, including what each manifest does, the
-required GitLab CI/CD variables, and a list of real-cluster-only issues
-(RBAC, runner selection, the migrations-vs-a-persistent-database trap)
-worth reading before setting up another deployment.
+`ngphylogenyfr-dev` on the Python 3.13 / Django 6.1.3 stack (both OneClick
+workflows and Pasteur BLAST runs have been submitted and completed there).
+`deploy-prod` serves `ngphylogeny.fr` from `ngphylogenyfr-prod`, runs from
+`master`, and only starts when triggered by hand from the pipeline page.
+See CLAUDE.md's "Kubernetes deployment" section for the full detail,
+including what each manifest does, the required GitLab CI/CD variables,
+and a list of real-cluster-only issues (RBAC, runner selection, the
+migrations-vs-a-persistent-database trap) worth reading before setting up
+another deployment.
 
 `/status` shares its worker slots with every other request, so under
 heavy load a healthy `web` pod can be slow to answer it. Its probes are
