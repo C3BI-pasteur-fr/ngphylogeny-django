@@ -5171,3 +5171,31 @@ unpkg, served by WhiteNoise):
   smoke checks confirm `bootstrap 5.3.9`, loaded Bootstrap Icons font,
   zero JS/page errors, zero missing static assets, and `phylotree-2.6.0`
   rendering + blue query highlight on `blast/result.html`.
+- **Follow-up UI & `bio.tools` modal polish (2026-12-02)**:
+  - Added `tools/biotools.py` (`GET /tools/tool/<pk>/info`, `tool_info_json`)
+    and shared `templates/tools/include/tool_info_modal.html`: clicking the
+    `i` icon on `/tools/` or on any OneClick/Advanced workflow skeleton card
+    opens a BS5 modal showing local DB metadata (name, version, Galaxy ID,
+    ToolShed revision, I/O extensions, server limits, formatted citations)
+    plus 24h-cached (`tools:biotools:v2:*`) `bio.tools` metadata (ID,
+    homepage, license, maturity, EDAM topics/operations, docs). Explicit
+    Galaxy `xrefs` (`reftype="bio.tools"`) take precedence; `'tnt'` is
+    excluded from heuristic lookup (`BIOTOOLS_EXCLUDED_HEURISTIC_SLUGS`)
+    because `bio.tools/tnt` is an unrelated Bioconductor package. Added 4
+    tests in `tools/tests.py` (`354/354` total).
+  - Unified `templates/workflows/include/workflow_overview.html` with A la
+    Carte's `.wk-skeleton-*` flex card layout (showing category +
+    description directly, removing the collapsible `-` footer, and fitting
+    all steps within the page width), toned down BS5 cyan accents to the
+    muted steel-blue `.ngp-card` / `--ngp-primary` palette in
+    `assets/css/custom.css`, and switched `base.html`'s `xl-content` wrapper
+    to symmetric `.container` so OneClick, Advanced, and A la Carte forms
+    use the full centered width.
+  - Updated `FastME/OneClick` (`dbfbd382d833a474`) on `galaxy.pasteur.fr`
+    from `FastME 2.1.6.1_1` (unflagged in DB) to `FastME 2.1.6.3_1` and
+    evicted its cached `galaxy_get:<sha256>` entry from `ngphylo_cache_table`
+    on both `dev` and `prod`.
+  - Renamed `requirement.txt` → `requirements.txt` (updating `Dockerfile`,
+    `.gitlab-ci.yml`, `README.md`, `docker-compose.dev.yml`, `manifest.yaml`,
+    and comments) so GitHub's dependency graph indexes all 19 Python
+    packages and auto-closed all 25 stale Dependabot alerts (`0` open).
