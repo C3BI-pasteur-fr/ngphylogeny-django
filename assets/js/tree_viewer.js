@@ -395,6 +395,7 @@
             }
             var isLeaf = this.phylotree.isLeafNode(nodeDatum);
             var textSel = element.select('text');
+            var requestedFont = self.options['font-size'] || 12;
 
             if (!isLeaf) {
                 if (this.alignTips()) {
@@ -413,6 +414,10 @@
                     }
                 }
                 if (self.options['internal-names'] && !textSel.empty() && nodeDatum.data && nodeDatum.data.name) {
+                    var supportFont = Math.max(7, Math.round(requestedFont * 0.85));
+                    textSel
+                        .style('font-size', supportFont + 'px')
+                        .attr('dy', supportFont * 0.33);
                     var parsed = parseSupportValue(nodeDatum.data.name, self.supportPercentScale);
                     if (parsed) {
                         textSel.text(parsed.formatted);
@@ -428,6 +433,15 @@
                     }
                 }
             } else {
+                // Enforce the user's requested tip font size directly: phylotree.js 2.6.0
+                // silently clamps `this.shown_font_size` both to `this.scales[0]` (on dense
+                // trees) and to keep `label_width <= 50%` of width (on long taxon names),
+                // making the tip font-size slider appear stuck on many real trees.
+                if (!textSel.empty()) {
+                    textSel
+                        .style('font-size', requestedFont + 'px')
+                        .attr('dy', requestedFont * 0.33);
+                }
                 var matcher = self._searchMatcher;
                 if (matcher) {
                     var matched = matcher(nodeDatum.data && nodeDatum.data.name);
@@ -1071,9 +1085,20 @@
     };
 
     NGPTreeViewer.prototype._buildExportableSvg = function (css) {
-        var clone = this.display.svg.node().cloneNode(true);
+        var liveSvg = this.display.svg.node();
+        var clone = liveSvg.cloneNode(true);
         var width = this.options.width;
         var height = this.options.height;
+        try {
+            var containerG = liveSvg.querySelector('.phylotree-container');
+            if (containerG && typeof containerG.getBBox === 'function') {
+                var bbox = containerG.getBBox();
+                width = Math.max(width, Math.ceil(bbox.x + bbox.width + 40));
+                height = Math.max(height, Math.ceil(bbox.y + bbox.height + 40));
+            }
+        } catch (e) {
+            // Fall back to configured width/height if getBBox is unavailable.
+        }
         clone.removeAttribute('style');
         clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
         clone.setAttribute('width', width);
@@ -1117,23 +1142,24 @@
         var self = this;
         var outName = filename || (this.exportFilename + '.png');
         this._getExportCss(function (css) {
-            var svgString = new XMLSerializer().serializeToString(self._buildExportableSvg(css));
+            var svgEl = self._buildExportableSvg(css);
+            var exportW = parseFloat(svgEl.getAttribute('width')) || self.options.width;
+            var exportH = parseFloat(svgEl.getAttribute('height')) || self.options.height;
+            var svgString = new XMLSerializer().serializeToString(svgEl);
             // Base64 data URI avoids tainted-canvas errors on canvas.toBlob().
             var dataUrl = 'data:image/svg+xml;base64,' +
                 btoa(unescape(encodeURIComponent(svgString)));
             var img = new Image();
             img.onload = function () {
                 var scale = 2;
-                var width = self.options.width;
-                var height = self.options.height;
                 var canvas = document.createElement('canvas');
-                canvas.width = width * scale;
-                canvas.height = height * scale;
+                canvas.width = exportW * scale;
+                canvas.height = exportH * scale;
                 var ctx = canvas.getContext('2d');
                 ctx.fillStyle = '#fff';
                 ctx.fillRect(0, 0, canvas.width, canvas.height);
                 ctx.scale(scale, scale);
-                ctx.drawImage(img, 0, 0, width, height);
+                ctx.drawImage(img, 0, 0, exportW, exportH);
                 canvas.toBlob(function (blob) {
                     downloadBlob(blob, outName);
                 }, 'image/png');
