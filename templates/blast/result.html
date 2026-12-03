@@ -38,9 +38,12 @@
 	var blastTreeViewer = new window.NGPTreeViewer({
 	    container: '#tree_display',
 	    toolbar: '#blast-tree-toolbar',
+	    fullscreenTarget: '#blast-tree-card',
 	    cssUrl: "{% static 'phylotree-2.6.0/phylotree.css' %}",
 	    width: 800,
 	    height: 500,
+	    minAutoHeight: 420,
+	    maxAutoHeight: 2400,
 	    fontSize: 11,
 	    nodeStyler: blastNodeStyler,
 	    compactCopyFeedback: true,
@@ -145,20 +148,18 @@
     </div>
 
     {% if object.finished %}
-    <div class="card ngp-card alacarte-preview-card mb-4">
+    <div id="blast-tree-card" class="card ngp-card alacarte-preview-card mb-4">
         <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
             <div class="d-flex align-items-center gap-2">
                 <i class="bi bi-diagram-3"></i>
                 <span>Quick (and inaccurate) tree</span>
                 <span class="badge text-bg-light border text-muted fw-normal">Select clades/tips to prune</span>
             </div>
-            <div class="d-flex flex-wrap align-items-center gap-2">
-                {% include "include/tree_viewer_toolbar.html" with tv_compact=True tv_toolbar_id="blast-tree-toolbar" tv_font_size=11 tv_width=800 tv_height=500 %}
-                <button type="button" class="btn btn-outline-danger btn-sm py-0 px-2" id="submit">
-                    <i class="bi bi-scissors"></i> Delete selected
-                </button>
-            </div>
+            <button type="button" class="btn btn-outline-danger btn-sm" id="submit">
+                <i class="bi bi-scissors"></i> Delete selected sequences
+            </button>
         </div>
+        {% include "include/tree_viewer_toolbar.html" with tv_compact=True tv_toolbar_id="blast-tree-toolbar" tv_font_size=11 tv_width=800 tv_width_max=2400 tv_height=500 tv_height_min=200 tv_height_max=2400 tv_height_step=20 %}
         <div class="card-body">
             <div id="tree_display" class="tree-viewer-viewport" style="height: 500px;"></div>
         </div>

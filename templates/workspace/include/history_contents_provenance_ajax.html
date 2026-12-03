@@ -10,10 +10,9 @@
     font-weight: 600;
   }
   #tree-preview-wrapper .card-body {
-    /* Fixed viewport: width/height sliders scale the SVG directly without
-       resizing this container; overflows scroll inside cleanly. */
+    /* Fixed pan/zoom viewport: drag to pan, scroll to zoom (no scrollbars). */
     height: 420px;
-    overflow: auto;
+    overflow: hidden;
   }
   .tree-preview-heading {
     display: flex;
@@ -178,9 +177,12 @@
 	    window.treePreviewViewer = new window.NGPTreeViewer({
 		container: '#tree-preview-svg',
 		toolbar: '#tree-preview-toolbar',
+		fullscreenTarget: '#tree-preview-wrapper',
 		cssUrl: "{% static 'phylotree-2.6.0/phylotree.css' %}",
 		width: 800,
 		height: 420,
+		minAutoHeight: 420,
+		maxAutoHeight: 2400,
 		fontSize: 9,
 		compactCopyFeedback: true,
 		exportFilename: 'tree'
@@ -264,9 +266,9 @@
      than display:none until it's moved into #tree-preview-anchor. -->
 <div id="tree-preview-wrapper" class="card mb-3 visually-hidden">
   <div class="card-header tree-preview-heading">
-    <span>Phylogenetic tree preview</span>
-    {% include "include/tree_viewer_toolbar.html" with tv_compact=True tv_toolbar_id="tree-preview-toolbar" tv_font_size=9 tv_width=800 tv_height=420 %}
+    <span><i class="bi bi-diagram-3 me-1"></i> Phylogenetic tree preview</span>
   </div>
+  {% include "include/tree_viewer_toolbar.html" with tv_compact=True tv_toolbar_id="tree-preview-toolbar" tv_font_size=9 tv_width=800 tv_width_max=2400 tv_height=420 tv_height_min=200 tv_height_max=2400 tv_height_step=20 %}
   <div class="card-body">
     <div id="tree-preview-svg" class="tree-viewer-viewport"></div>
   </div>

@@ -1,58 +1,63 @@
-{% if tv_compact %}
-<div id="{{ tv_toolbar_id|default:'tree-viewer-toolbar' }}" class="tree-viewer-toolbar-compact">
-  <div class="btn-group" role="group" aria-label="Tree layout">
-    <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-1 active" data-tv-action="layout" data-tv-value="linear" title="Linear layout">Lin</button>
-    <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-1" data-tv-action="layout" data-tv-value="circular" title="Radial layout, rooted at the center">Circ</button>
-    <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-1" data-tv-action="layout" data-tv-value="unrooted" title="Equal-angle unrooted layout">Unr</button>
-  </div>
-  <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-1" data-tv-action="align-tips" title="Align tips">Align</button>
-  <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-1" data-tv-action="support-values" title="Show support values">Support</button>
-  <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-1" data-tv-action="branch-lengths" title="Show branch lengths">Lengths</button>
-  <div class="btn-group" role="group" aria-label="Zoom controls">
-    <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-1" data-tv-action="zoom-out" title="Zoom out">
-      <i class="bi bi-zoom-out"></i>
-    </button>
-    <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-1" data-tv-action="zoom-in" title="Zoom in">
-      <i class="bi bi-zoom-in"></i>
-    </button>
-    <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-1" data-tv-action="zoom-reset" title="Reset view">
-      <i class="bi bi-arrow-clockwise"></i>
-    </button>
-  </div>
-  <label class="tree-viewer-range-compact" title="Tip font size">A
-    <input type="range" data-tv-action="font-size" min="6" max="40" step="1" value="{{ tv_font_size|default:9 }}">
-  </label>
-  <label class="tree-viewer-range-compact" title="Tree width">W
-    <input type="range" data-tv-action="width" min="400" max="{{ tv_width_max|default:2400 }}" step="50" value="{{ tv_width|default:800 }}">
-  </label>
-  <label class="tree-viewer-range-compact" title="Tree height">H
-    <input type="range" data-tv-action="height" min="{{ tv_height_min|default:200 }}" max="{{ tv_height_max|default:2400 }}" step="{{ tv_height_step|default:10 }}" value="{{ tv_height|default:420 }}">
-  </label>
-  <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-1" data-tv-action="copy-tips" title="Copy the selected clade's tip names to the clipboard">Copy tips</button>
-  <div class="btn-group" role="group" aria-label="Export tree">
-    <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-1" data-tv-action="export-svg" title="Export the tree as an SVG image">SVG</button>
-    <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-1" data-tv-action="export-png" title="Export the tree as a PNG image">PNG</button>
-  </div>
-</div>
-{% else %}
-<div id="{{ tv_toolbar_id|default:'tree-viewer-toolbar' }}" class="tree-viewer-toolbar">
-  <div class="toolbar-group">
+<div id="{{ tv_toolbar_id|default:'tree-viewer-toolbar' }}"
+     class="tree-viewer-toolbar {% if tv_compact %}tree-viewer-toolbar-compact{% endif %}">
+  {# 1. Layout & branch scaling #}
+  <div class="tv-group">
     <div class="btn-group" role="group" aria-label="Tree layout">
-      <button type="button" class="btn btn-outline-secondary btn-sm active" data-tv-action="layout" data-tv-value="linear">Linear</button>
-      <button type="button" class="btn btn-outline-secondary btn-sm" data-tv-action="layout" data-tv-value="circular" title="Radial layout, rooted at the center">Circular</button>
-      <button type="button" class="btn btn-outline-secondary btn-sm" data-tv-action="layout" data-tv-value="unrooted" title="Equal-angle unrooted layout">Unrooted</button>
+      <button type="button" class="btn btn-outline-secondary btn-sm active" data-tv-action="layout" data-tv-value="linear" title="Linear (rectangular) layout">{% if tv_compact %}Lin{% else %}Linear{% endif %}</button>
+      <button type="button" class="btn btn-outline-secondary btn-sm" data-tv-action="layout" data-tv-value="circular" title="Radial layout, rooted at the center">{% if tv_compact %}Circ{% else %}Circular{% endif %}</button>
+      <button type="button" class="btn btn-outline-secondary btn-sm" data-tv-action="layout" data-tv-value="unrooted" title="Equal-angle unrooted layout">{% if tv_compact %}Unr{% else %}Unrooted{% endif %}</button>
     </div>
+    <button type="button" class="btn btn-outline-secondary btn-sm" data-tv-action="cladogram" aria-pressed="false" title="Toggle cladogram mode (ignore branch lengths)">{% if tv_compact %}Clado{% else %}Cladogram{% endif %}</button>
   </div>
-  <div class="toolbar-group">
-    <label><input type="checkbox" data-tv-action="align-tips"> Align tips</label>
+
+  <span class="tv-sep" aria-hidden="true"></span>
+
+  {# 2. Labels & support threshold #}
+  <div class="tv-group">
+    <button type="button" class="btn btn-outline-secondary btn-sm" data-tv-action="align-tips" aria-pressed="false" title="Align tip labels">{% if tv_compact %}Align{% else %}Align tips{% endif %}</button>
+    <button type="button" class="btn btn-outline-secondary btn-sm" data-tv-action="support-values" aria-pressed="false" title="Show branch support values (color-coded: teal ≥90%, ochre 70–89%, slate <70%)">Support</button>
+    <select class="form-select form-select-sm tv-threshold-select" data-tv-action="support-threshold" title="Minimum support value to display" aria-label="Minimum support threshold" style="display:none;">
+      <option value="0">All</option>
+      <option value="50">&ge;50%</option>
+      <option value="70">&ge;70%</option>
+      <option value="80">&ge;80%</option>
+      <option value="90">&ge;90%</option>
+    </select>
+    <button type="button" class="btn btn-outline-secondary btn-sm" data-tv-action="branch-lengths" aria-pressed="false" title="Show branch length labels">{% if tv_compact %}Lengths{% else %}Branch lengths{% endif %}</button>
   </div>
-  <div class="toolbar-group">
-    <label><input type="checkbox" data-tv-action="support-values"> Show support values</label>
+
+  <span class="tv-sep" aria-hidden="true"></span>
+
+  {# 3. One-click tree operations #}
+  <div class="tv-group">
+    <button type="button" class="btn btn-outline-secondary btn-sm" data-tv-action="midpoint" title="Reroot tree at exact branch-length midpoint">
+      <i class="bi bi-bullseye"></i>{% if not tv_compact %} Midpoint{% endif %}
+    </button>
+    <button type="button" class="btn btn-outline-secondary btn-sm" data-tv-action="ladderize" title="Ladderize clades (click again to reverse order)">
+      <i class="bi bi-sort-down-alt"></i>{% if not tv_compact %} Ladderize{% endif %}
+    </button>
   </div>
-  <div class="toolbar-group">
-    <label><input type="checkbox" data-tv-action="branch-lengths"> Show branch lengths</label>
+
+  <span class="tv-sep" aria-hidden="true"></span>
+
+  {# 4. Tip search & select matches #}
+  <div class="tv-group tv-search-group">
+    <div class="input-group input-group-sm tv-search-input-wrap">
+      <span class="input-group-text"><i class="bi bi-search"></i></span>
+      <input type="search" class="form-control" data-tv-action="search"
+             placeholder="Find tips..." title="Highlight matching tips (supports /regex/)" aria-label="Search tips">
+    </div>
+    <span class="tv-search-count" data-tv-role="search-count" style="display:none;"></span>
+    <button type="button" class="btn btn-outline-primary btn-sm" data-tv-action="select-matches"
+            title="Select all matching tips (for Copy tips or BLAST prune)" style="display:none;" disabled>
+      Select
+    </button>
   </div>
-  <div class="toolbar-group">
+
+  <span class="tv-sep" aria-hidden="true"></span>
+
+  {# 5. Zoom, live sliders & fullscreen #}
+  <div class="tv-group">
     <div class="btn-group" role="group" aria-label="Zoom controls">
       <button type="button" class="btn btn-outline-secondary btn-sm" data-tv-action="zoom-out" title="Zoom out">
         <i class="bi bi-zoom-out"></i>
@@ -60,36 +65,41 @@
       <button type="button" class="btn btn-outline-secondary btn-sm" data-tv-action="zoom-in" title="Zoom in">
         <i class="bi bi-zoom-in"></i>
       </button>
-      <button type="button" class="btn btn-outline-secondary btn-sm" data-tv-action="zoom-reset" title="Reset view">
+      <button type="button" class="btn btn-outline-secondary btn-sm" data-tv-action="zoom-reset" title="Reset view, size, and original rooting">
         <i class="bi bi-arrow-clockwise"></i>
       </button>
     </div>
-  </div>
-  <div class="toolbar-group">
-    <label>Tip font size
+    <label class="tv-range-label" title="Tip font size">
+      <span class="tv-range-key">A</span>
       <input type="range" data-tv-action="font-size" min="6" max="40" step="1" value="{{ tv_font_size|default:14 }}">
+      <span class="tv-range-val" data-tv-readout="font-size">{{ tv_font_size|default:14 }}px</span>
     </label>
-  </div>
-  <div class="toolbar-group">
-    <label>Width
+    <label class="tv-range-label" title="Tree width (px)">
+      <span class="tv-range-key">W</span>
       <input type="range" data-tv-action="width" min="400" max="{{ tv_width_max|default:3000 }}" step="50" value="{{ tv_width|default:1200 }}">
+      <span class="tv-range-val" data-tv-readout="width">{{ tv_width|default:1200 }}</span>
     </label>
-  </div>
-  <div class="toolbar-group">
-    <label>Height
-      <input type="range" data-tv-action="height" min="{{ tv_height_min|default:300 }}" max="{{ tv_height_max|default:3000 }}" step="{{ tv_height_step|default:50 }}" value="{{ tv_height|default:800 }}">
+    <label class="tv-range-label" title="Tree height (px)">
+      <span class="tv-range-key">H</span>
+      <input type="range" data-tv-action="height" min="{{ tv_height_min|default:200 }}" max="{{ tv_height_max|default:3000 }}" step="{{ tv_height_step|default:20 }}" value="{{ tv_height|default:800 }}">
+      <span class="tv-range-val" data-tv-readout="height">{{ tv_height|default:800 }}</span>
     </label>
-  </div>
-  <div class="toolbar-group">
-    <button type="button" class="btn btn-outline-secondary btn-sm" data-tv-action="copy-tips" title="Copy the selected clade's tip names to the clipboard">
-      Copy selected tip names
+    <button type="button" class="btn btn-outline-secondary btn-sm" data-tv-action="fullscreen" title="Toggle fullscreen (Esc to exit)">
+      <i class="bi bi-arrows-fullscreen"></i>
     </button>
   </div>
-  <div class="toolbar-group">
+
+  <span class="tv-sep" aria-hidden="true"></span>
+
+  {# 6. Copy & export #}
+  <div class="tv-group">
+    <button type="button" class="btn btn-outline-secondary btn-sm" data-tv-action="copy-tips" title="Copy the selected clade's tip names to the clipboard">
+      {% if tv_compact %}Copy tips{% else %}Copy selected tips{% endif %}
+    </button>
     <div class="btn-group" role="group" aria-label="Export tree">
-      <button type="button" class="btn btn-outline-secondary btn-sm" data-tv-action="export-svg" title="Export the tree as an SVG image">Export SVG</button>
-      <button type="button" class="btn btn-outline-secondary btn-sm" data-tv-action="export-png" title="Export the tree as a PNG image">Export PNG</button>
+      <button type="button" class="btn btn-outline-secondary btn-sm" data-tv-action="export-svg" title="Export tree as SVG">SVG</button>
+      <button type="button" class="btn btn-outline-secondary btn-sm" data-tv-action="export-png" title="Export tree as 2x PNG">PNG</button>
+      <button type="button" class="btn btn-outline-secondary btn-sm" data-tv-action="export-nwk" title="Export current tree as Newick (.nwk)">NWK</button>
     </div>
   </div>
 </div>
-{% endif %}

@@ -45,15 +45,18 @@
     }
 
     function flashButtonText($button, text) {
-        var original = $button.data('tv-original-text');
+        if (!$button || !$button.length) {
+            return;
+        }
+        var original = $button.data('tv-original-html');
         if (original === undefined) {
-            original = $button.text();
-            $button.data('tv-original-text', original);
+            original = $button.html();
+            $button.data('tv-original-html', original);
         }
         $button.text(text);
         clearTimeout($button.data('tv-flash-timer'));
         $button.data('tv-flash-timer', setTimeout(function () {
-            $button.text($button.data('tv-original-text'));
+            $button.html($button.data('tv-original-html'));
         }, 1500));
     }
 
@@ -65,18 +68,285 @@
         setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
     }
 
+    /**
+     * Parse an internal node support value (bootstrap 0..100, aLRT/SH/posterior 0..1,
+     * or compound "0.95/88"). Returns { raw, pct, formatted } or null if non-numeric.
+     */
+    function parseSupportValue(rawName, usePercentScale) {
+        if (rawName === undefined || rawName === null) {
+            return null;
+        }
+        var text = String(rawName).trim();
+        if (!text) {
+            return null;
+        }
+        // Single numeric support value (e.g. "0.95", "98", "98.5")
+        if (/^-?\d+(\.\d+)?$/.test(text)) {
+            var num = parseFloat(text);
+            if (isNaN(num) || num < 0) {
+                return null;
+            }
+            var pct = usePercentScale ? num : (num <= 1 ? num * 100 : num);
+            var formatted;
+            if (num <= 1 && !usePercentScale) {
+                formatted = (num === 1 || num === 0) ? String(num) : num.toFixed(2).replace(/0$/, '');
+            } else {
+                formatted = Math.abs(num - Math.round(num)) < 0.05
+                    ? String(Math.round(num))
+                    : num.toFixed(1);
+            }
+            return {raw: num, pct: pct, formatted: formatted};
+        }
+        // Compound support like "0.95/88" or "88/95"
+        var parts = text.split('/');
+        if (parts.length === 2 && /^\d+(\.\d+)?$/.test(parts[0].trim()) && /^\d+(\.\d+)?$/.test(parts[1].trim())) {
+            var a = parseFloat(parts[0]);
+            var b = parseFloat(parts[1]);
+            var pctA = a <= 1 ? a * 100 : a;
+            var pctB = b <= 1 ? b * 100 : b;
+            return {raw: b, pct: Math.min(pctA, pctB), formatted: text};
+        }
+        return null;
+    }
+
+    /**
+     * Detect whether a tree's numeric internal support labels are on 0..100 scale
+     * (any value > 1) or 0..1 probability/SH-aLRT scale (all values in [0, 1]).
+     */
+    function detectSupportPercentScale(tree) {
+        var anyAboveOne = false;
+        tree.nodes.each(function (n) {
+            if (!tree.isLeafNode(n) && n.parent && n.data && n.data.name) {
+                var t = String(n.data.name).trim();
+                if (/^\d+(\.\d+)?$/.test(t) && parseFloat(t) > 1) {
+                    anyAboveOne = true;
+                }
+            }
+        });
+        return anyAboveOne;
+    }
+
+    /**
+     * Build a matcher function for tip search. Supports plain case-insensitive
+     * substring search, or /pattern/flags regex syntax when wrapped in slashes.
+     */
+    function buildSearchMatcher(query) {
+        var q = $.trim(query || '');
+        if (!q) {
+            return null;
+        }
+        if (q.length >= 2 && q.charAt(0) === '/' && q.lastIndexOf('/') > 0) {
+            var lastSlash = q.lastIndexOf('/');
+            var pattern = q.slice(1, lastSlash);
+            var flags = q.slice(lastSlash + 1) || 'i';
+            try {
+                var re = new RegExp(pattern, flags);
+                return function (name) { return re.test(name); };
+            } catch (e) {
+                // Invalid regex: fall through to literal case-insensitive substring
+            }
+        }
+        var lower = q.toLowerCase();
+        return function (name) {
+            return String(name || '').toLowerCase().indexOf(lower) !== -1;
+        };
+    }
+
+    /**
+     * Exact tree-diameter midpoint calculation (2-pass BFS on undirected adjacency graph).
+     * Works on any rooted/unrooted tree regardless of whether the longest path crosses
+     * the current root, and never infinite-loops on zero-length branches.
+     * Returns { node, fraction } for phylotree.reroot(node, fraction), or null if
+     * the tree has no positive branch lengths.
+     */
+    function computeExactMidpoint(tree) {
+        var allNodes = tree.nodes.descendants();
+        if (allNodes.length < 3) {
+            return null;
+        }
+
+        // Build undirected adjacency list with non-negative branch weights.
+        var idMap = new Map();
+        var adj = [];
+        var totalPositive = 0;
+        allNodes.forEach(function (n, i) {
+            idMap.set(n, i);
+            adj.push([]);
+        });
+
+        allNodes.forEach(function (n) {
+            if (!n.parent) {
+                return;
+            }
+            var rawBl = tree.branch_length_accessor(n);
+            var w = (rawBl !== undefined && rawBl !== null && !isNaN(parseFloat(rawBl)))
+                ? Math.max(0, parseFloat(rawBl))
+                : 0;
+            if (w > 0) {
+                totalPositive += w;
+            }
+            var u = idMap.get(n);
+            var p = idMap.get(n.parent);
+            adj[u].push({to: p, weight: w});
+            adj[p].push({to: u, weight: w});
+        });
+
+        if (totalPositive <= 0) {
+            return null;
+        }
+
+        function farthestFrom(startIdx) {
+            var dist = new Array(allNodes.length);
+            var prev = new Array(allNodes.length);
+            var prevEdge = new Array(allNodes.length);
+            for (var i = 0; i < dist.length; i++) {
+                dist[i] = -1;
+                prev[i] = -1;
+                prevEdge[i] = 0;
+            }
+            dist[startIdx] = 0;
+            var stack = [startIdx];
+            var bestIdx = startIdx;
+            var bestDist = 0;
+
+            while (stack.length) {
+                var cur = stack.pop();
+                var edges = adj[cur];
+                for (var j = 0; j < edges.length; j++) {
+                    var nxt = edges[j].to;
+                    if (dist[nxt] < 0) {
+                        dist[nxt] = dist[cur] + edges[j].weight;
+                        prev[nxt] = cur;
+                        prevEdge[nxt] = edges[j].weight;
+                        if (dist[nxt] > bestDist) {
+                            bestDist = dist[nxt];
+                            bestIdx = nxt;
+                        }
+                        stack.push(nxt);
+                    }
+                }
+            }
+            return {idx: bestIdx, dist: bestDist, prev: prev, prevEdge: prevEdge};
+        }
+
+        // Pass 1: find one endpoint u of a diameter.
+        var firstLeafIdx = 0;
+        for (var k = 0; k < allNodes.length; k++) {
+            if (tree.isLeafNode(allNodes[k])) {
+                firstLeafIdx = k;
+                break;
+            }
+        }
+        var pass1 = farthestFrom(firstLeafIdx);
+        // Pass 2: find opposite endpoint v and reconstruct path u -> ... -> v.
+        var pass2 = farthestFrom(pass1.idx);
+        if (pass2.dist <= 0) {
+            return null;
+        }
+
+        var path = [];
+        var curIdx = pass2.idx;
+        while (curIdx !== -1) {
+            path.push(curIdx);
+            curIdx = pass2.prev[curIdx];
+        }
+        path.reverse();
+
+        var half = pass2.dist / 2;
+        var acc = 0;
+        for (var s = 0; s < path.length - 1; s++) {
+            var aIdx = path[s];
+            var bIdx = path[s + 1];
+            var segLen = pass2.prevEdge[bIdx];
+            if (acc + segLen >= half && segLen > 0) {
+                var nodeA = allNodes[aIdx];
+                var nodeB = allNodes[bIdx];
+                var distFromA = half - acc;
+                // Identify which of (nodeA, nodeB) is the child in the current hierarchy.
+                // phylotree.reroot(child, fraction) keeps `fraction` of child's branch
+                // length on child's side of the new root.
+                if (nodeB.parent === nodeA) {
+                    var fracB = (segLen - distFromA) / segLen;
+                    return {node: nodeB, fraction: Math.max(0.001, Math.min(0.999, fracB))};
+                }
+                if (nodeA.parent === nodeB) {
+                    var fracA = distFromA / segLen;
+                    return {node: nodeA, fraction: Math.max(0.001, Math.min(0.999, fracA))};
+                }
+            }
+            acc += segLen;
+        }
+        return null;
+    }
+
+    /**
+     * Recursively ladderize children of a d3.hierarchy node by leaf count
+     * (direction = 'asc' or 'desc'), breaking ties alphabetically by leftmost tip name.
+     */
+    function ladderizeHierarchy(rootNode, direction) {
+        var mult = (direction === 'desc') ? -1 : 1;
+
+        function annotate(node) {
+            if (!node.children || !node.children.length) {
+                node._tvTipCount = 1;
+                node._tvSortKey = (node.data && node.data.name) ? String(node.data.name) : '';
+                return;
+            }
+            var total = 0;
+            var bestKey = null;
+            for (var i = 0; i < node.children.length; i++) {
+                annotate(node.children[i]);
+                total += node.children[i]._tvTipCount;
+                if (bestKey === null || node.children[i]._tvSortKey < bestKey) {
+                    bestKey = node.children[i]._tvSortKey;
+                }
+            }
+            node.children.sort(function (a, b) {
+                if (a._tvTipCount !== b._tvTipCount) {
+                    return mult * (a._tvTipCount - b._tvTipCount);
+                }
+                return a._tvSortKey < b._tvSortKey ? -1 : (a._tvSortKey > b._tvSortKey ? 1 : 0);
+            });
+            node._tvTipCount = total;
+            node._tvSortKey = bestKey || '';
+        }
+
+        annotate(rootNode);
+    }
+
     function NGPTreeViewer(config) {
         config = config || {};
 
         // MUST stay a CSS selector string (never a DOM node): phylotree.js 2.6.0's
         // nodeDropdownMenu calls document.querySelector(container) directly.
         this.container = config.container || '#tree_container';
+        this.fullscreenTarget = config.fullscreenTarget || null;
         this.cssUrl = config.cssUrl || '/static/phylotree-2.6.0/phylotree.css';
         this.compactCopyFeedback = !!config.compactCopyFeedback;
         this.exportFilename = config.exportFilename || 'tree';
+        this.autoFitHeight = config.autoFitHeight !== false;
+        this.rowHeightPx = config.rowHeightPx || (this.compactCopyFeedback ? 18 : 22);
+        this.defaultWidth = config.width !== undefined ? config.width : 1200;
+        this.defaultHeight = config.height !== undefined ? config.height : 800;
+        this.defaultFontSize = config.fontSize !== undefined ? config.fontSize : 14;
+        this.minAutoHeight = config.minAutoHeight !== undefined ? config.minAutoHeight : this.defaultHeight;
+        this.maxAutoHeight = config.maxAutoHeight !== undefined ? config.maxAutoHeight : 2400;
+
+        this.originalNewick = '';
         this.newick = '';
         this.display = null;
+        this.tipCount = 0;
+        this.isCladogram = false;
         this.showBranchLengths = !!config.showBranchLengths;
+        this.supportThreshold = 0;       // 0..100 (0 = show all)
+        this.supportPercentScale = true; // auto-detected per tree
+        this.ladderizeDir = null;        // null -> 'asc' -> 'desc'
+        this.searchQuery = '';
+        this._searchMatcher = null;
+        this._matchedTipCount = 0;
+        this._userAdjustedWidth = false;
+        this._userAdjustedHeight = false;
+        this._customNodeStyler = (typeof config.nodeStyler === 'function') ? config.nodeStyler : null;
         this.$toolbar = null;
 
         var self = this;
@@ -84,9 +354,7 @@
         /**
          * Custom edge-styler drawing branch-length text labels as siblings inside
          * <g class="phylotree-container"> (never as invalid children of <path>).
-         * Registered at render time via options['edge-styler'] so full rebuilds
-         * preserve labels, and guarded against phylotree 2.6.0's broken refresh()
-         * arrow-function bug during built-in node selection.
+         * Guarded against phylotree 2.6.0's broken refresh() arrow-function bug.
          */
         this._branchLengthStyler = function (element, edgeDatum) {
             var node = element && element.node && element.node();
@@ -97,7 +365,9 @@
             parent.selectAll('.branch-length-label')
                 .filter(function (d) { return d === edgeDatum; })
                 .remove();
-            var length = this.phylotree.branch_length_accessor(edgeDatum.target);
+            var length = (edgeDatum.target && edgeDatum.target._tvOrigBl !== undefined)
+                ? edgeDatum.target._tvOrigBl
+                : this.phylotree.branch_length_accessor(edgeDatum.target);
             if (self.showBranchLengths && length !== undefined) {
                 var isRectangular = !this.radial() && !this.unrooted();
                 var labelY = isRectangular
@@ -112,13 +382,78 @@
             }
         };
 
+        /**
+         * Combined node-styler handling:
+         *   1. Support value formatting, threshold filtering, and scientific color-coding
+         *   2. Tip search highlighting / dimming
+         *   3. Caller-provided nodeStyler (e.g., BLAST query highlight)
+         */
+        this._combinedNodeStyler = function (element, nodeDatum) {
+            var domNode = element && element.node && element.node();
+            if (!domNode || typeof domNode.querySelectorAll !== 'function') {
+                return;
+            }
+            var isLeaf = this.phylotree.isLeafNode(nodeDatum);
+            var textSel = element.select('text');
+
+            if (!isLeaf) {
+                if (this.alignTips()) {
+                    // phylotree.js 2.6.0 applies shiftTip() and branch-tracer lines
+                    // to every labeled node, accidentally aligning internal bootstrap
+                    // support labels out to the tip column. Keep internal labels pinned
+                    // at their node and remove their spurious tracer lines.
+                    element.selectAll('.' + this.css_classes['branch-tracer']).remove();
+                    if (!textSel.empty()) {
+                        textSel.attr(
+                            'transform',
+                            (this.radial() || this.unrooted())
+                                ? this.d3PhylotreeSvgRotate(nodeDatum.text_angle)
+                                : null
+                        );
+                    }
+                }
+                if (self.options['internal-names'] && !textSel.empty() && nodeDatum.data && nodeDatum.data.name) {
+                    var parsed = parseSupportValue(nodeDatum.data.name, self.supportPercentScale);
+                    if (parsed) {
+                        textSel.text(parsed.formatted);
+                        if (self.supportThreshold > 0 && parsed.pct < self.supportThreshold) {
+                            textSel.style('display', 'none');
+                        } else {
+                            textSel.style('display', null)
+                                .classed('tv-support-label', true)
+                                .classed('tv-support-high', parsed.pct >= 90)
+                                .classed('tv-support-mid', parsed.pct >= 70 && parsed.pct < 90)
+                                .classed('tv-support-low', parsed.pct < 70);
+                        }
+                    }
+                }
+            } else {
+                var matcher = self._searchMatcher;
+                if (matcher) {
+                    var matched = matcher(nodeDatum.data && nodeDatum.data.name);
+                    textSel
+                        .classed('tv-search-match', matched)
+                        .classed('tv-search-dim', !matched);
+                } else {
+                    textSel
+                        .classed('tv-search-match', false)
+                        .classed('tv-search-dim', false);
+                }
+            }
+
+            if (self._customNodeStyler) {
+                self._customNodeStyler.call(this, element, nodeDatum);
+            }
+        };
+
         this.options = $.extend({
             container: this.container,
-            width: config.width !== undefined ? config.width : 1200,
-            height: config.height !== undefined ? config.height : 800,
-            // responsive: false keeps width/height as independent literal SVG attributes
-            // instead of an isotropic viewBox that cross-scales height & fonts when width changes.
+            width: this.defaultWidth,
+            height: this.defaultHeight,
+            // responsive: false keeps width/height as independent literal SVG attributes.
             responsive: false,
+            // scaling: true = Phylogram (branch lengths scaled); false = Cladogram (equal spacing).
+            scaling: true,
             'show-scale': config.showScale !== undefined ? config.showScale : true,
             selectable: true,
             collapsible: true,
@@ -127,7 +462,7 @@
             // brush: false avoids competing with zoom drag-to-pan on plain mouse drag.
             brush: false,
             zoom: config.zoom !== undefined ? config.zoom : true,
-            'font-size': config.fontSize !== undefined ? config.fontSize : 14,
+            'font-size': this.defaultFontSize,
             'align-tips': false,
             'is-radial': false,
             'is-unrooted': false,
@@ -135,12 +470,9 @@
             // fit-to-size ties rendered extent to width/height and allows font-size to scale freely.
             'left-right-spacing': 'fit-to-size',
             'top-bottom-spacing': 'fit-to-size',
-            'edge-styler': this._branchLengthStyler
+            'edge-styler': this._branchLengthStyler,
+            'node-styler': this._combinedNodeStyler
         }, config.phylotreeOptions || {});
-
-        if (typeof config.nodeStyler === 'function') {
-            this.options['node-styler'] = config.nodeStyler;
-        }
 
         if (config.toolbar) {
             this.bindToolbar(config.toolbar);
@@ -149,8 +481,79 @@
 
     NGPTreeViewer.sanitizeNewick = sanitizeNewick;
 
+    NGPTreeViewer.prototype._computeAutoFitHeight = function (tipCount) {
+        var ideal = Math.round((tipCount * this.rowHeightPx + 60) / 10) * 10;
+        return Math.max(this.minAutoHeight, Math.min(this.maxAutoHeight, ideal));
+    };
+
+    NGPTreeViewer.prototype._syncSliderControls = function () {
+        if (!this.$toolbar) {
+            return;
+        }
+        var w = this.options.width;
+        var h = this.options.height;
+        var f = this.options['font-size'];
+        this.$toolbar.find('[data-tv-action="font-size"]').val(f);
+        this.$toolbar.find('[data-tv-readout="font-size"]').text(f + 'px');
+        this.$toolbar.find('[data-tv-action="width"]').val(w);
+        this.$toolbar.find('[data-tv-readout="width"]').text(w);
+        this.$toolbar.find('[data-tv-action="height"]').val(h);
+        this.$toolbar.find('[data-tv-readout="height"]').text(h);
+    };
+
+    NGPTreeViewer.prototype._updateSearchState = function () {
+        this._searchMatcher = buildSearchMatcher(this.searchQuery);
+        var matched = 0;
+        var total = this.tipCount;
+        if (this.display && this.display.phylotree) {
+            var tips = this.display.phylotree.getTips();
+            total = tips.length;
+            this.tipCount = total;
+            if (this._searchMatcher) {
+                for (var i = 0; i < tips.length; i++) {
+                    if (this._searchMatcher(tips[i].data && tips[i].data.name)) {
+                        matched++;
+                    }
+                }
+            }
+        }
+        this._matchedTipCount = matched;
+
+        if (this.$toolbar) {
+            var $count = this.$toolbar.find('[data-tv-role="search-count"]');
+            var $selectBtn = this.$toolbar.find('[data-tv-action="select-matches"]');
+            if (this._searchMatcher) {
+                $count.text(matched + '/' + total).show()
+                    .toggleClass('tv-search-count-zero', matched === 0);
+                $selectBtn.prop('disabled', matched === 0).show();
+            } else {
+                $count.text('').hide().removeClass('tv-search-count-zero');
+                $selectBtn.prop('disabled', true).hide();
+            }
+        }
+    };
+
     NGPTreeViewer.prototype.setPendingNewick = function (rawNewick) {
-        this.newick = sanitizeNewick(rawNewick);
+        var clean = sanitizeNewick(rawNewick);
+        this.originalNewick = clean;
+        this.newick = clean;
+        this.ladderizeDir = null;
+        this._userAdjustedWidth = false;
+        this._userAdjustedHeight = false;
+
+        if (clean) {
+            try {
+                var probe = new window.phylotree.phylotree(clean);
+                this.tipCount = probe.getTips().length;
+                this.supportPercentScale = detectSupportPercentScale(probe);
+                if (this.autoFitHeight) {
+                    this.options.height = this._computeAutoFitHeight(this.tipCount);
+                    this._syncSliderControls();
+                }
+            } catch (e) {
+                // Let rebuild() handle/surface parse issues cleanly.
+            }
+        }
         return this;
     };
 
@@ -167,11 +570,229 @@
         if (!$container.length) {
             return null;
         }
+        // Cap initial width to the visible container width (unless the user
+        // explicitly dragged the Width slider) so the tree fits cleanly with
+        // no unintended horizontal scrollbar on narrower screens.
+        if (!this._userAdjustedWidth) {
+            var availW = Math.floor($container[0].clientWidth || 0);
+            if (availW >= 400 && this.options.width > availW) {
+                this.options.width = Math.max(400, Math.floor((availW - 8) / 10) * 10);
+            }
+        }
         $container.empty();
-        var tree = new window.phylotree.phylotree(this.newick);
-        this.display = tree.render($.extend({}, this.options, {container: this.container}));
+        var tree;
+        try {
+            tree = new window.phylotree.phylotree(this.newick);
+        } catch (e) {
+            $container.html('<div class="alert alert-warning m-3 mb-0 small">Unable to parse phylogenetic tree (invalid Newick format).</div>');
+            this.display = null;
+            return null;
+        }
+        this.tipCount = tree.getTips().length;
+        this.supportPercentScale = detectSupportPercentScale(tree);
+
+        if (this.isCladogram) {
+            // phylotree.js 2.6.0's built-in `scaling: false` has a bug in tree_layout()
+            // where `this.max_depth` is still 1 during layout (computed only afterward),
+            // folding leaf branches backwards from internal nodes at depth > 1.
+            // Instead, keep scaling: true and assign clean cladogram branch lengths on
+            // this rendered tree instance (preserving true branch lengths in _tvOrigBl
+            // and leaving this.newick untouched).
+            var maxDepth = 1;
+            tree.nodes.each(function (n) {
+                n._tvOrigBl = tree.branch_length_accessor(n);
+                if (n.depth > maxDepth) {
+                    maxDepth = n.depth;
+                }
+            });
+            var isUnrooted = !!this.options['is-unrooted'];
+            tree.setBranchLength(function (n) {
+                if (!n.parent) {
+                    return undefined;
+                }
+                if (isUnrooted || !tree.isLeafNode(n)) {
+                    return 1;
+                }
+                return Math.max(1, maxDepth - n.parent.depth);
+            });
+        }
+
+        var renderOpts = $.extend({}, this.options, {
+            container: this.container,
+            scaling: true,
+            // Disable phylotree.js 2.6.0's built-in scale bar: its linear range
+            // omits label_width (~50% wrong scale), circular overlaps the tree,
+            // unrooted hardcodes null, and zoom never updates it. We draw our own
+            // exact, zoom-aware scale bar in _drawScaleBar() across all 3 layouts.
+            'show-scale': false
+        });
+        this.display = tree.render(renderOpts);
         $container.append(this.display.show());
+        this._drawScaleBar(1);
+        if (this.display.zoomBehavior) {
+            var self = this;
+            this.display.zoomBehavior.on('zoom.ngptv-scale', function (event) {
+                var k = (event && event.transform && event.transform.k) ? event.transform.k : 1;
+                self._drawScaleBar(k);
+            });
+        }
+        this._updateSearchState();
+        this._syncSliderControls();
         return this.display;
+    };
+
+    /**
+     * Measure the exact rendered pixel-per-branch-length-unit ratio directly from
+     * the laid-out edges of the current Linear, Circular, or Unrooted tree.
+     */
+    NGPTreeViewer.prototype._computePixelsPerBranchUnit = function () {
+        if (!this.display || !this.display.links || this.isCladogram) {
+            return null;
+        }
+        var isRadial = this.display.radial();
+        var isUnrooted = this.display.unrooted();
+        var ratios = [];
+        var links = this.display.links;
+        for (var i = 0; i < links.length; i++) {
+            var e = links[i];
+            if (!e || !e.source || !e.target) {
+                continue;
+            }
+            var rawBl = this.display.phylotree.branch_length_accessor(e.target);
+            var bl = parseFloat(rawBl);
+            if (!isFinite(bl) || bl <= 1e-9) {
+                continue;
+            }
+            var pxLen = 0;
+            if (isUnrooted) {
+                pxLen = Math.hypot(
+                    (e.target.y || 0) - (e.source.y || 0),
+                    (e.target.x || 0) - (e.source.x || 0)
+                );
+            } else if (isRadial) {
+                pxLen = Math.abs((e.target.radius || 0) - (e.source.radius || 0));
+            } else {
+                pxLen = Math.abs((e.target.y || 0) - (e.source.y || 0));
+            }
+            if (isFinite(pxLen) && pxLen > 0.5) {
+                ratios.push(pxLen / bl);
+            }
+        }
+        if (!ratios.length) {
+            return null;
+        }
+        // Median ratio is immune to any single tiny/clamped edge artifact.
+        ratios.sort(function (a, b) { return a - b; });
+        return ratios[Math.floor(ratios.length / 2)];
+    };
+
+    function pickNiceScaleStep(targetUnits) {
+        if (!isFinite(targetUnits) || targetUnits <= 0) {
+            return null;
+        }
+        var exp = Math.floor(Math.log10(targetUnits));
+        var base = Math.pow(10, exp);
+        var candidates = [1, 2, 5, 10];
+        var best = candidates[0] * base;
+        var bestErr = Math.abs(Math.log(best / targetUnits));
+        for (var i = 1; i < candidates.length; i++) {
+            var val = candidates[i] * base;
+            var err = Math.abs(Math.log(val / targetUnits));
+            if (err < bestErr) {
+                best = val;
+                bestErr = err;
+            }
+        }
+        return best;
+    }
+
+    function formatScaleValue(val) {
+        if (val >= 1) {
+            return String(Number(val.toPrecision(4)));
+        }
+        if (val >= 1e-4) {
+            return val.toFixed(Math.max(0, -Math.floor(Math.log10(val)) + 1)).replace(/\.?0+$/, '');
+        }
+        return val.toExponential(1);
+    }
+
+    /**
+     * Draw (or refresh on zoom) an exact, non-overlapping phylogenetic scale bar
+     * in the top-left corner of the SVG for Linear, Circular, and Unrooted modes.
+     */
+    NGPTreeViewer.prototype._drawScaleBar = function (zoomK) {
+        if (!this.display || !this.display.svg) {
+            return;
+        }
+        var svg = this.display.svg;
+        svg.selectAll('.tv-scale-bar').remove();
+        if (this.isCladogram || !this.options['show-scale']) {
+            return;
+        }
+        var basePxPerUnit = this._computePixelsPerBranchUnit();
+        if (!basePxPerUnit) {
+            return;
+        }
+        var k = (isFinite(zoomK) && zoomK > 0) ? zoomK : 1;
+        var livePxPerUnit = basePxPerUnit * k;
+        var targetPx = this.compactCopyFeedback ? 75 : 95;
+        var stepUnits = pickNiceScaleStep(targetPx / livePxPerUnit);
+        if (!stepUnits) {
+            return;
+        }
+        var barPx = stepUnits * livePxPerUnit;
+        // Clamp extreme zoom levels so the bar stays legible inside the corner pill.
+        if (barPx < 24 || barPx > 260) {
+            var altStep = pickNiceScaleStep(Math.max(40, Math.min(140, targetPx)) / livePxPerUnit);
+            if (altStep) {
+                stepUnits = altStep;
+                barPx = stepUnits * livePxPerUnit;
+            }
+        }
+        if (!isFinite(barPx) || barPx <= 4) {
+            return;
+        }
+
+        var padX = 10;
+        var padY = 6;
+        var pillW = Math.max(barPx + padX * 2, 60);
+        var pillH = 30;
+        var barX0 = (pillW - barPx) / 2;
+        var barX1 = barX0 + barPx;
+        var barY = 22;
+
+        var g = svg.append('g')
+            .attr('class', 'tv-scale-bar')
+            .attr('transform', 'translate(10, 8)')
+            .style('pointer-events', 'none');
+
+        g.append('rect')
+            .attr('class', 'tv-scale-bg')
+            .attr('x', 0)
+            .attr('y', 0)
+            .attr('width', pillW)
+            .attr('height', pillH)
+            .attr('rx', 5);
+
+        g.append('line')
+            .attr('class', 'tv-scale-line')
+            .attr('x1', barX0).attr('y1', barY)
+            .attr('x2', barX1).attr('y2', barY);
+        g.append('line')
+            .attr('class', 'tv-scale-line')
+            .attr('x1', barX0).attr('y1', barY - 4)
+            .attr('x2', barX0).attr('y2', barY + 1);
+        g.append('line')
+            .attr('class', 'tv-scale-line')
+            .attr('x1', barX1).attr('y1', barY - 4)
+            .attr('x2', barX1).attr('y2', barY + 1);
+
+        g.append('text')
+            .attr('class', 'tv-scale-label')
+            .attr('x', pillW / 2)
+            .attr('y', 14)
+            .attr('text-anchor', 'middle')
+            .text(formatScaleValue(stepUnits));
     };
 
     NGPTreeViewer.prototype.hasRenderedSvg = function () {
@@ -188,6 +809,12 @@
         return this.rebuild();
     };
 
+    NGPTreeViewer.prototype.setCladogram = function (enabled) {
+        this.isCladogram = !!enabled;
+        this._syncToggleControl('cladogram', this.isCladogram);
+        return this.rebuild();
+    };
+
     NGPTreeViewer.prototype.setAlignTips = function (enabled) {
         this.options['align-tips'] = !!enabled;
         this._syncToggleControl('align-tips', this.options['align-tips']);
@@ -197,17 +824,107 @@
     NGPTreeViewer.prototype.setSupportValues = function (enabled) {
         this.options['internal-names'] = !!enabled;
         this._syncToggleControl('support-values', this.options['internal-names']);
+        if (this.$toolbar) {
+            this.$toolbar.find('[data-tv-action="support-threshold"]').toggle(this.options['internal-names']);
+        }
         return this.rebuild();
+    };
+
+    NGPTreeViewer.prototype.setSupportThreshold = function (pct) {
+        var val = parseInt(pct, 10);
+        this.supportThreshold = isNaN(val) ? 0 : val;
+        if (this.$toolbar) {
+            this.$toolbar.find('[data-tv-action="support-threshold"]').val(String(this.supportThreshold));
+        }
+        if (this.options['internal-names']) {
+            return this.rebuild();
+        }
+        return this.display;
     };
 
     NGPTreeViewer.prototype.setBranchLengths = function (enabled) {
         this.showBranchLengths = !!enabled;
         this._syncToggleControl('branch-lengths', this.showBranchLengths);
-        // Uses layout(), never phylotree 2.6.0's buggy refresh(), to preserve current pan/zoom.
+        // Uses layout(), never phylotree 2.6.0's buggy refresh(), to preserve pan/zoom.
         if (this.display) {
             this.display.layout();
         }
         return this;
+    };
+
+    NGPTreeViewer.prototype.midpointReroot = function ($button) {
+        if (!this.display || !this.display.phylotree) {
+            return null;
+        }
+        // Use real branch lengths (this.newick when cladogram overrides branch lengths).
+        var currentNwk = (!this.isCladogram)
+            ? sanitizeNewick(this.display.phylotree.getNewick())
+            : this.newick;
+        var tree = new window.phylotree.phylotree(currentNwk);
+        var mid = computeExactMidpoint(tree);
+        if (!mid || !mid.node) {
+            flashButtonText($button, 'No branch lengths');
+            return null;
+        }
+        try {
+            tree.reroot(mid.node, mid.fraction);
+            this.newick = sanitizeNewick(tree.getNewick());
+            this.rebuild();
+            flashButtonText($button, 'Rerooted!');
+        } catch (e) {
+            flashButtonText($button, 'Cannot reroot');
+        }
+        return this.display;
+    };
+
+    NGPTreeViewer.prototype.ladderize = function (direction, $button) {
+        if (!this.display || !this.display.phylotree) {
+            return null;
+        }
+        var nextDir = direction || (this.ladderizeDir === 'asc' ? 'desc' : 'asc');
+        this.ladderizeDir = nextDir;
+        var currentNwk = (!this.isCladogram)
+            ? sanitizeNewick(this.display.phylotree.getNewick())
+            : this.newick;
+        var tree = new window.phylotree.phylotree(currentNwk);
+        ladderizeHierarchy(tree.nodes, nextDir);
+        this.newick = sanitizeNewick(tree.getNewick());
+        this.rebuild();
+        if ($button && $button.length) {
+            $button.attr('title', nextDir === 'asc'
+                ? 'Ladderized ascending (click for descending)'
+                : 'Ladderized descending (click for ascending)');
+            $button.toggleClass('active', true);
+        }
+        return this.display;
+    };
+
+    NGPTreeViewer.prototype.setSearchQuery = function (query) {
+        this.searchQuery = String(query || '');
+        this._searchMatcher = buildSearchMatcher(this.searchQuery);
+        this._updateSearchState();
+        if (this.display) {
+            // Re-run node styler via layout() (fast, keeps current zoom/pan).
+            this.display.layout();
+        }
+        return this;
+    };
+
+    NGPTreeViewer.prototype.selectSearchMatches = function ($button) {
+        if (!this.display || !this._searchMatcher) {
+            return [];
+        }
+        var matcher = this._searchMatcher;
+        var display = this.display;
+        display.modifySelection(function (edge) {
+            var target = edge && edge.target;
+            return !!(target && display.phylotree.isLeafNode(target) && matcher(target.data && target.data.name));
+        }, undefined, undefined, false, 'true');
+        var names = this.getSelectedTipNames();
+        if ($button && $button.length) {
+            flashButtonText($button, 'Selected ' + names.length);
+        }
+        return names;
     };
 
     NGPTreeViewer.prototype.zoomIn = function () {
@@ -225,6 +942,20 @@
     };
 
     NGPTreeViewer.prototype.resetView = function () {
+        if (this.originalNewick) {
+            this.newick = this.originalNewick;
+        }
+        this.ladderizeDir = null;
+        this._userAdjustedWidth = false;
+        this._userAdjustedHeight = false;
+        this.options.width = this.defaultWidth;
+        this.options.height = this.autoFitHeight
+            ? this._computeAutoFitHeight(this.tipCount)
+            : this.defaultHeight;
+        this.options['font-size'] = this.defaultFontSize;
+        if (this.$toolbar) {
+            this.$toolbar.find('[data-tv-action="ladderize"]').removeClass('active');
+        }
         return this.rebuild();
     };
 
@@ -240,6 +971,7 @@
     NGPTreeViewer.prototype.setWidth = function (px) {
         var val = parseInt(px, 10);
         if (!isNaN(val)) {
+            this._userAdjustedWidth = true;
             this.options.width = val;
             this.rebuild();
         }
@@ -249,10 +981,31 @@
     NGPTreeViewer.prototype.setHeight = function (px) {
         var val = parseInt(px, 10);
         if (!isNaN(val)) {
+            this._userAdjustedHeight = true;
             this.options.height = val;
             this.rebuild();
         }
         return this;
+    };
+
+    NGPTreeViewer.prototype.toggleFullscreen = function ($button) {
+        var $target = this.fullscreenTarget
+            ? $(this.fullscreenTarget)
+            : $(this.container).closest('.card, .tree-viewer-wrapper');
+        if (!$target.length) {
+            $target = $(this.container);
+        }
+        var active = !$target.hasClass('tree-viewer-fullscreen');
+        $target.toggleClass('tree-viewer-fullscreen', active);
+        $('body').toggleClass('tree-viewer-fullscreen-open', active);
+        if ($button && $button.length) {
+            $button.toggleClass('active', active);
+            $button.find('i')
+                .toggleClass('bi-arrows-fullscreen', !active)
+                .toggleClass('bi-fullscreen-exit', active);
+            $button.attr('title', active ? 'Exit fullscreen (Esc)' : 'Toggle fullscreen');
+        }
+        return active;
     };
 
     NGPTreeViewer.prototype.getSelectedTipNames = function () {
@@ -276,21 +1029,30 @@
     NGPTreeViewer.prototype.copySelectedTipNames = function ($button) {
         var names = this.getSelectedTipNames();
         if (names.length === 0) {
-            if ($button && $button.length) {
-                flashButtonText($button, this.compactCopyFeedback ? 'None selected' : 'Nothing selected');
-            }
+            flashButtonText($button, this.compactCopyFeedback ? 'None selected' : 'Nothing selected');
             return $.Deferred().resolve(names).promise();
         }
         var compact = this.compactCopyFeedback;
         return copyTextToClipboard(names.join('\n')).then(function () {
-            if ($button && $button.length) {
-                var msg = compact
-                    ? ('+' + names.length + '!')
-                    : ('Copied ' + names.length + ' name' + (names.length === 1 ? '' : 's') + '!');
-                flashButtonText($button, msg);
-            }
+            var msg = compact
+                ? ('+' + names.length + '!')
+                : ('Copied ' + names.length + ' name' + (names.length === 1 ? '' : 's') + '!');
+            flashButtonText($button, msg);
             return names;
         });
+    };
+
+    NGPTreeViewer.prototype.exportNewick = function (filename) {
+        // When in cladogram mode, this.display.phylotree has synthetic unit branch lengths;
+        // export this.newick (which holds the real branch lengths + any reroot/ladderize).
+        var nwk = (!this.isCladogram && this.display && this.display.phylotree)
+            ? this.display.phylotree.getNewick()
+            : this.newick;
+        if (!nwk) {
+            return;
+        }
+        var outName = filename || (this.exportFilename + '.nwk');
+        downloadBlob(new Blob([nwk + '\n'], {type: 'text/plain;charset=utf-8'}), outName);
     };
 
     NGPTreeViewer.prototype._getExportCss = function (callback) {
@@ -312,14 +1074,26 @@
         var clone = this.display.svg.node().cloneNode(true);
         var width = this.options.width;
         var height = this.options.height;
+        clone.removeAttribute('style');
         clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
         clone.setAttribute('width', width);
         clone.setAttribute('height', height);
         if (!clone.getAttribute('viewBox')) {
             clone.setAttribute('viewBox', '0 0 ' + width + ' ' + height);
         }
+        var extraCss = [
+            '.branch-length-label { font-size: 9px; fill: #888; }',
+            '.tv-scale-bg { fill: rgba(255, 255, 255, 0.9); stroke: #cbd5e1; stroke-width: 1; }',
+            '.tv-scale-line { stroke: #2c3e50; stroke-width: 1.6; stroke-linecap: round; }',
+            '.tv-scale-label { font-size: 11px; font-weight: 600; fill: #2c3e50; font-family: system-ui, -apple-system, sans-serif; }',
+            '.tv-support-high { fill: #217362; font-weight: 600; }',
+            '.tv-support-mid { fill: #b86d1f; font-weight: 600; }',
+            '.tv-support-low { fill: #8b97a8; }',
+            '.tv-search-match { fill: #b85d00 !important; font-weight: 700 !important; }',
+            '.tv-search-dim { opacity: 0.35; }'
+        ].join('\n');
         var styleEl = document.createElementNS('http://www.w3.org/2000/svg', 'style');
-        styleEl.textContent = css + '\n.branch-length-label { font-size: 9px; fill: #888; }\n';
+        styleEl.textContent = css + '\n' + extraCss + '\n';
         clone.insertBefore(styleEl, clone.firstChild);
         return clone;
     };
@@ -405,9 +1179,28 @@
             });
         }
 
+        bindToggle('cladogram', function () { return this.isCladogram; }, this.setCladogram);
         bindToggle('align-tips', function () { return this.options['align-tips']; }, this.setAlignTips);
         bindToggle('support-values', function () { return this.options['internal-names']; }, this.setSupportValues);
         bindToggle('branch-lengths', function () { return this.showBranchLengths; }, this.setBranchLengths);
+
+        $tb.on('change.ngptv', '[data-tv-action="support-threshold"]', function () {
+            self.setSupportThreshold(this.value);
+        });
+
+        $tb.on('click.ngptv', '[data-tv-action="midpoint"]', function () {
+            self.midpointReroot($(this));
+        });
+        $tb.on('click.ngptv', '[data-tv-action="ladderize"]', function () {
+            self.ladderize(null, $(this));
+        });
+
+        $tb.on('input.ngptv', '[data-tv-action="search"]', function () {
+            self.setSearchQuery(this.value);
+        });
+        $tb.on('click.ngptv', '[data-tv-action="select-matches"]', function () {
+            self.selectSearchMatches($(this));
+        });
 
         $tb.on('click.ngptv', '[data-tv-action="zoom-in"]', function () { self.zoomIn(); });
         $tb.on('click.ngptv', '[data-tv-action="zoom-out"]', function () { self.zoomOut(); });
@@ -417,12 +1210,31 @@
         $tb.on('input.ngptv', '[data-tv-action="width"]', function () { self.setWidth(this.value); });
         $tb.on('input.ngptv', '[data-tv-action="height"]', function () { self.setHeight(this.value); });
 
+        $tb.on('click.ngptv', '[data-tv-action="fullscreen"]', function () {
+            self.toggleFullscreen($(this));
+        });
+
         $tb.on('click.ngptv', '[data-tv-action="copy-tips"]', function () {
             self.copySelectedTipNames($(this));
         });
         $tb.on('click.ngptv', '[data-tv-action="export-svg"]', function () { self.exportSvg(); });
         $tb.on('click.ngptv', '[data-tv-action="export-png"]', function () { self.exportPng(); });
+        $tb.on('click.ngptv', '[data-tv-action="export-nwk"]', function () { self.exportNewick(); });
 
+        // Escape exits fullscreen cleanly.
+        $(document).off('keydown.ngptv-' + this.container).on('keydown.ngptv-' + this.container, function (e) {
+            if (e.key === 'Escape') {
+                var $target = self.fullscreenTarget
+                    ? $(self.fullscreenTarget)
+                    : $(self.container).closest('.card, .tree-viewer-wrapper');
+                if ($target.hasClass('tree-viewer-fullscreen')) {
+                    self.toggleFullscreen($tb.find('[data-tv-action="fullscreen"]'));
+                }
+            }
+        });
+
+        this._syncSliderControls();
+        this._updateSearchState();
         return this;
     };
 

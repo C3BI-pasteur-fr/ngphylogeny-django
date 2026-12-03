@@ -18,9 +18,12 @@
             var viewer = new window.NGPTreeViewer({
                 container: '#tree_container',
                 toolbar: '#tree_viewer_toolbar',
+                fullscreenTarget: '.tree-viewer-wrapper',
                 cssUrl: "{% static 'phylotree-2.6.0/phylotree.css' %}",
                 width: 1200,
                 height: 800,
+                minAutoHeight: 480,
+                maxAutoHeight: 2600,
                 fontSize: 14,
                 compactCopyFeedback: false,
                 exportFilename: 'tree'
