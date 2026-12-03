@@ -5247,3 +5247,61 @@ unpkg, served by WhiteNoise):
     example** from `.text()` to `.val()` so it works after manual edits, and
     set `FormHelper.form_tag = False` in `BlastForm` to eliminate nested
     `<form>` tags. All `354/354` tests verified passing.
+
+### Shared phylogenetic tree viewer engine (`NGPTreeViewer`, 2026-12-03)
+
+Refactored the three previously-duplicated inline `phylotree.js 2.6.0` viewers
+(`templates/treeviz/tree.html`, `templates/workspace/include/history_contents_provenance_ajax.html`,
+and `templates/blast/result.html`) onto a single shared engine (`83a72a3`,
+`fd037b2`, `edf72ed`, net ~`-1,300` lines removed before new features):
+- **Shared files**:
+  - `assets/js/tree_viewer.js` (`window.NGPTreeViewer`): encapsulates Newick
+    negative-branch sanitization (`/:-(?=[\d.])/g`), parse-error fallback UI,
+    `phylotree-2.6.0` rendering, declarative `data-tv-action` toolbar binding,
+    clade-expanding `getSelectedTipNames()`, clipboard copy, and SVG / 2× PNG /
+    Newick (`.nwk`) export (expanding export dimensions via `.phylotree-container`
+    `getBBox()` so enlarged long tip labels are never clipped).
+  - `assets/css/tree_viewer.css`, `templates/include/tree_viewer_assets.html`,
+    and `templates/include/tree_viewer_toolbar.html` (supports full standalone
+    mode on `displaytree` and compact sub-header mode on Workspace and BLAST).
+- **Features shared across all three views**:
+  - Linear / Circular / Unrooted layouts + **Cladogram** toggle.
+  - **Tip search & highlight** (case-insensitive substring or `/regex/`),
+    `matched/total` badge, and one-click **Select** matches (works with both
+    **Copy tips** and BLAST's **Delete selected sequences**).
+  - **Midpoint reroot** (exact 2-pass tree-diameter BFS in `computeExactMidpoint`,
+    avoiding `phylotree.js`'s root-dependent `computeMidpoint` loop edge cases)
+    and **Ladderize** (recursive tip-count sort toggling ascending/descending).
+  - **Support value formatting, color-coding & threshold** (auto-detects `0–1`
+    vs `0–100` scale; teal `≥90%`, ochre `70–89%`, slate `<70%`; optional
+    `All / ≥50% / ≥70% / ≥80% / ≥90%` filter).
+  - **Auto-fit initial width & height**, live slider readouts (`A`/`W`/`H`),
+    fixed `overflow: hidden` pan/zoom canvas (`width/height: 100%` SVG with no
+    `viewBox` so moving sliders never pops scrollbars or clips panned trees),
+    **Fullscreen** overlay (`Esc` exits), and **NWK** export (preserving live
+    reroots/ladderizing and real branch lengths even while viewing in cladogram
+    mode).
+- **Four `phylotree.js 2.6.0` bundle bugs worked around in `tree_viewer.js`**
+  (in addition to the earlier `refresh()` arrow-function bug, `document.querySelector`
+  string-container requirement, and negative-branch unrooted bug):
+  1. **Broken built-in cladogram (`scaling: false`)**: `tree_layout()` places
+     leaves at `this.max_depth` while `this.max_depth` is still `1` (it's only
+     computed afterward), folding branches backwards. Worked around by keeping
+     `scaling: true` and assigning ultrametric cladogram lengths via
+     `tree.setBranchLength()` on the rendered instance (`_tvOrigBl` + `this.newick`
+     keep true lengths intact).
+  2. **Broken built-in scale bar (`show-scale: true`)**: linear `range_limit`
+     omits `label_width` (~50% wrong scale), circular overlaps the tree and
+     ignores zoom, and unrooted hardcodes `draw_scale_bar = null`. Disabled
+     built-in scale bar and drew our own exact `.tv-scale-bar` measured directly
+     from laid-out edge coordinates (`|Δy|/bl`, `|Δradius|/bl`, `hypot(Δy,Δx)/bl`)
+     and updated live via `zoomBehavior.on('zoom.ngptv-scale', ...)`.
+  3. **`alignTips()` shifts internal support labels**: `drawNode()` applies
+     `shiftTip()` and `.branch-tracer` lines to all labeled nodes, not just
+     leaves. `_combinedNodeStyler` removes internal `.branch-tracer` lines and
+     strips `shiftTip` translation on non-leaf nodes.
+  4. **Silent `shown_font_size` clamping**: `phylotree.js` clamps
+     `shown_font_size` to both `scales[0]` (dense trees) and `label_width <= 50%`
+     of width (long FASTA/UniProt headers), freezing the tip font slider.
+     `_combinedNodeStyler` enforces `options['font-size']` directly on tip
+     `<text>` nodes (and 85% on internal support labels) at the end of `drawNode()`.

@@ -17,6 +17,7 @@ bootstrapping, BLAST, etc.) and tracks job status/results locally.
   - **Standalone Tools** (`/tools/`): filterable/searchable tool catalog with a `bio.tools`-enriched tool information modal (`GET /tools/tool/<pk>/info`).
   - **BLAST Homolog Search** (`/blast/`): NCBI or Pasteur Galaxy BLAST with quick tree pruning and direct import into phylogenetic workflows.
   - **Workspace** (`/workspace/`): live step-chain progress tracking, provenance/RO-Crate export, interactive tree preview, and session/account history management.
+  - **Phylogenetic Tree Viewer** (`assets/js/tree_viewer.js`, shared across `/data/displaytree/<id>`, `/workspace/history/<id>`, and `/blast/<id>`): Linear / Circular / Unrooted layouts, Cladogram mode, Align tips, color-coded branch support values with threshold filter, branch-length labels, live zoom-aware scale bar, midpoint rerooting, ladderize, tip search (substring or `/regex/`) + select matches, drag-to-pan / scroll-to-zoom canvas, fullscreen mode, and SVG / 2× PNG / Newick export.
 
 # Installation
 
