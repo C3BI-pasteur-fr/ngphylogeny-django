@@ -1,0 +1,95 @@
+{% if tv_compact %}
+<div id="{{ tv_toolbar_id|default:'tree-viewer-toolbar' }}" class="tree-viewer-toolbar-compact">
+  <div class="btn-group" role="group" aria-label="Tree layout">
+    <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-1 active" data-tv-action="layout" data-tv-value="linear" title="Linear layout">Lin</button>
+    <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-1" data-tv-action="layout" data-tv-value="circular" title="Radial layout, rooted at the center">Circ</button>
+    <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-1" data-tv-action="layout" data-tv-value="unrooted" title="Equal-angle unrooted layout">Unr</button>
+  </div>
+  <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-1" data-tv-action="align-tips" title="Align tips">Align</button>
+  <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-1" data-tv-action="support-values" title="Show support values">Support</button>
+  <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-1" data-tv-action="branch-lengths" title="Show branch lengths">Lengths</button>
+  <div class="btn-group" role="group" aria-label="Zoom controls">
+    <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-1" data-tv-action="zoom-out" title="Zoom out">
+      <i class="bi bi-zoom-out"></i>
+    </button>
+    <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-1" data-tv-action="zoom-in" title="Zoom in">
+      <i class="bi bi-zoom-in"></i>
+    </button>
+    <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-1" data-tv-action="zoom-reset" title="Reset view">
+      <i class="bi bi-arrow-clockwise"></i>
+    </button>
+  </div>
+  <label class="tree-viewer-range-compact" title="Tip font size">A
+    <input type="range" data-tv-action="font-size" min="6" max="40" step="1" value="{{ tv_font_size|default:9 }}">
+  </label>
+  <label class="tree-viewer-range-compact" title="Tree width">W
+    <input type="range" data-tv-action="width" min="400" max="{{ tv_width_max|default:2400 }}" step="50" value="{{ tv_width|default:800 }}">
+  </label>
+  <label class="tree-viewer-range-compact" title="Tree height">H
+    <input type="range" data-tv-action="height" min="{{ tv_height_min|default:200 }}" max="{{ tv_height_max|default:2400 }}" step="{{ tv_height_step|default:10 }}" value="{{ tv_height|default:420 }}">
+  </label>
+  <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-1" data-tv-action="copy-tips" title="Copy the selected clade's tip names to the clipboard">Copy tips</button>
+  <div class="btn-group" role="group" aria-label="Export tree">
+    <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-1" data-tv-action="export-svg" title="Export the tree as an SVG image">SVG</button>
+    <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-1" data-tv-action="export-png" title="Export the tree as a PNG image">PNG</button>
+  </div>
+</div>
+{% else %}
+<div id="{{ tv_toolbar_id|default:'tree-viewer-toolbar' }}" class="tree-viewer-toolbar">
+  <div class="toolbar-group">
+    <div class="btn-group" role="group" aria-label="Tree layout">
+      <button type="button" class="btn btn-outline-secondary btn-sm active" data-tv-action="layout" data-tv-value="linear">Linear</button>
+      <button type="button" class="btn btn-outline-secondary btn-sm" data-tv-action="layout" data-tv-value="circular" title="Radial layout, rooted at the center">Circular</button>
+      <button type="button" class="btn btn-outline-secondary btn-sm" data-tv-action="layout" data-tv-value="unrooted" title="Equal-angle unrooted layout">Unrooted</button>
+    </div>
+  </div>
+  <div class="toolbar-group">
+    <label><input type="checkbox" data-tv-action="align-tips"> Align tips</label>
+  </div>
+  <div class="toolbar-group">
+    <label><input type="checkbox" data-tv-action="support-values"> Show support values</label>
+  </div>
+  <div class="toolbar-group">
+    <label><input type="checkbox" data-tv-action="branch-lengths"> Show branch lengths</label>
+  </div>
+  <div class="toolbar-group">
+    <div class="btn-group" role="group" aria-label="Zoom controls">
+      <button type="button" class="btn btn-outline-secondary btn-sm" data-tv-action="zoom-out" title="Zoom out">
+        <i class="bi bi-zoom-out"></i>
+      </button>
+      <button type="button" class="btn btn-outline-secondary btn-sm" data-tv-action="zoom-in" title="Zoom in">
+        <i class="bi bi-zoom-in"></i>
+      </button>
+      <button type="button" class="btn btn-outline-secondary btn-sm" data-tv-action="zoom-reset" title="Reset view">
+        <i class="bi bi-arrow-clockwise"></i>
+      </button>
+    </div>
+  </div>
+  <div class="toolbar-group">
+    <label>Tip font size
+      <input type="range" data-tv-action="font-size" min="6" max="40" step="1" value="{{ tv_font_size|default:14 }}">
+    </label>
+  </div>
+  <div class="toolbar-group">
+    <label>Width
+      <input type="range" data-tv-action="width" min="400" max="{{ tv_width_max|default:3000 }}" step="50" value="{{ tv_width|default:1200 }}">
+    </label>
+  </div>
+  <div class="toolbar-group">
+    <label>Height
+      <input type="range" data-tv-action="height" min="{{ tv_height_min|default:300 }}" max="{{ tv_height_max|default:3000 }}" step="{{ tv_height_step|default:50 }}" value="{{ tv_height|default:800 }}">
+    </label>
+  </div>
+  <div class="toolbar-group">
+    <button type="button" class="btn btn-outline-secondary btn-sm" data-tv-action="copy-tips" title="Copy the selected clade's tip names to the clipboard">
+      Copy selected tip names
+    </button>
+  </div>
+  <div class="toolbar-group">
+    <div class="btn-group" role="group" aria-label="Export tree">
+      <button type="button" class="btn btn-outline-secondary btn-sm" data-tv-action="export-svg" title="Export the tree as an SVG image">Export SVG</button>
+      <button type="button" class="btn btn-outline-secondary btn-sm" data-tv-action="export-png" title="Export the tree as a PNG image">Export PNG</button>
+    </div>
+  </div>
+</div>
+{% endif %}

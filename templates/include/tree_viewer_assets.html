@@ -1,0 +1,13 @@
+{% load static %}
+<!-- Shared NGPhylogeny phylogenetic tree viewer dependencies (phylotree.js 2.6.0 + D3 v7).
+     Needs vendored underscore AND lodash loaded as separate globals first in this exact order
+     (see underscore-lodash-shim.js for the UMD build quirk that requires both). -->
+<script src="{% static 'vendor/underscore-1.13.8/underscore-umd-min.js' %}"></script>
+<script>window.__phylotreeUnderscore = window._;</script>
+<script src="{% static 'vendor/lodash-4.18.1/lodash.min.js' %}"></script>
+<script src="{% static 'phylotree-2.6.0/underscore-lodash-shim.js' %}"></script>
+<link rel="stylesheet" type="text/css" href="{% static 'phylotree-2.6.0/phylotree.css' %}"/>
+<link rel="stylesheet" type="text/css" href="{% static 'phylotree-2.6.0/phylotree-menus.css' %}"/>
+<script src="{% static 'phylotree-2.6.0/phylotree.js' %}"></script>
+<link rel="stylesheet" type="text/css" href="{% static 'css/tree_viewer.css' %}"/>
+<script src="{% static 'js/tree_viewer.js' %}"></script>

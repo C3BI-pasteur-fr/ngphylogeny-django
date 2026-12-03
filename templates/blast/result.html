@@ -8,13 +8,7 @@
 {% endblock %}
 
 {% block javascripts %}
-    <script src="{% static 'vendor/underscore-1.13.8/underscore-umd-min.js' %}"></script>
-    <script>window.__phylotreeUnderscore = window._;</script>
-    <script src="{% static 'vendor/lodash-4.18.1/lodash.min.js' %}"></script>
-    <script src="{% static 'phylotree-2.6.0/underscore-lodash-shim.js' %}"></script>
-    <link href="{% static 'phylotree-2.6.0/phylotree.css' %}" rel="stylesheet"/>
-    <link href="{% static 'phylotree-2.6.0/phylotree-menus.css' %}" rel="stylesheet"/>
-    <script src="{% static 'phylotree-2.6.0/phylotree.js' %}"></script>
+    {% include "include/tree_viewer_assets.html" %}
     <script type="text/javascript">
     $(document).ready(function(){
 	var interval = 10000;
@@ -30,67 +24,49 @@
 	setInterval(countdown, 1000);
 	{% if object.finished %}
 
-	function nodeStyler(element, node_object) {
-            if (node_object.data && node_object.data.name == "{{ object.query_id|escapejs }}") {
+	$('#info-refresh').hide();
+
+	var queryName = "{{ object.query_id|escapejs }}";
+	function blastNodeStyler(element, node_object) {
+	    if (node_object.data && node_object.data.name == queryName) {
 		var node_label = element.select("text");
 		node_label.attr("fill", "#3b6998");
 		node_label.attr("font-weight", "bold");
 	    }
 	}
 
-	$('#info-refresh').hide();
-	var newick = "{{ object.tree.strip|escapejs }}".replace(/:-(?=[\d.])/g, ':');
-	var display = null;
-	if (newick) {
-	    var tree = new window.phylotree.phylotree(newick);
-	    display = tree.render({
-		container: "#tree_display",
-		width: 800,
-		height: 500,
-		"align-tips": false,
-		"left-right-spacing": "fit-to-size",
-		"top-bottom-spacing": "fit-to-size",
-		"node-styler": nodeStyler,
-		selectable: true,
-		collapsible: true,
-		reroot: true,
-		hide: true,
-		zoom: false
-	    });
-	    var container = document.getElementById("tree_display");
-	    container.innerHTML = "";
-	    container.appendChild(display.show());
+	var blastTreeViewer = new window.NGPTreeViewer({
+	    container: '#tree_display',
+	    toolbar: '#blast-tree-toolbar',
+	    cssUrl: "{% static 'phylotree-2.6.0/phylotree.css' %}",
+	    width: 800,
+	    height: 500,
+	    fontSize: 11,
+	    nodeStyler: blastNodeStyler,
+	    compactCopyFeedback: true,
+	    exportFilename: 'blast_tree'
+	});
+
+	var rawNewick = "{{ object.tree.strip|escapejs }}";
+	if (rawNewick) {
+	    blastTreeViewer.setNewick(rawNewick);
 	}
 
 	$("#submit").click(function(event){
 	    event.preventDefault();
-	    if (!display) {
+	    var tip_selection = blastTreeViewer.getSelectedTipNames();
+	    if (!tip_selection.length) {
 		return;
 	    }
-	    var tip_selection = [];
-	    var nodearray = display.getSelection();
-	    nodearray.forEach(function (n) {
-		if (display.phylotree.isLeafNode(n)) {
-		    tip_selection.push(n.data.name);
-		} else {
-		    display.phylotree.selectAllDescendants(n, true, false).forEach(function (leaf) {
-			tip_selection.push(leaf.data.name);
-		    });
-		}
-	    });
-	    tip_selection = tip_selection.filter(function (name, i) {
-		return tip_selection.indexOf(name) === i;
-	    });
-
 	    $.ajax({
-	    	type: "POST",
-	    	url: "{% url 'blast_delete_seqs' object.id %}",
-	    	data: {
-		    "todelete" : tip_selection,
+		type: "POST",
+		url: "{% url 'blast_delete_seqs' object.id %}",
+		data: {
+		    "todelete": tip_selection,
 		    csrfmiddlewaretoken: '{{ csrf_token }}',
 		},
 		success: function(){
-			location.reload();
+		    location.reload();
 		}
 	    });
 	});
@@ -176,12 +152,15 @@
                 <span>Quick (and inaccurate) tree</span>
                 <span class="badge text-bg-light border text-muted fw-normal">Select clades/tips to prune</span>
             </div>
-            <button type="button" class="btn btn-outline-danger btn-sm" id="submit">
-                <i class="bi bi-scissors"></i> Delete selected sequences
-            </button>
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                {% include "include/tree_viewer_toolbar.html" with tv_compact=True tv_toolbar_id="blast-tree-toolbar" tv_font_size=11 tv_width=800 tv_height=500 %}
+                <button type="button" class="btn btn-outline-danger btn-sm py-0 px-2" id="submit">
+                    <i class="bi bi-scissors"></i> Delete selected
+                </button>
+            </div>
         </div>
         <div class="card-body">
-            <div id="tree_display" style="width: 100%; height: 500px; overflow: auto;"></div>
+            <div id="tree_display" class="tree-viewer-viewport" style="height: 500px;"></div>
         </div>
     </div>
     {% endif %}

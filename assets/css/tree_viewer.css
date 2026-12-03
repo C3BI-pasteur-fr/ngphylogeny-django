@@ -1,0 +1,88 @@
+/* Shared NGPhylogeny phylogenetic tree viewer styling */
+.tree-viewer-wrapper {
+    padding: 10px 0;
+}
+
+.tree-viewer-hint {
+    color: #5a6577;
+    font-size: 13px;
+    margin-bottom: 10px;
+}
+
+.tree-viewer-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 14px;
+    padding: 10px 14px;
+    margin-bottom: 12px;
+    background: #f8fafc;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+}
+
+.tree-viewer-toolbar .toolbar-group {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.tree-viewer-toolbar label {
+    font-weight: 500;
+    font-size: 12.5px;
+    color: #334155;
+    margin: 0;
+    white-space: nowrap;
+}
+
+.tree-viewer-toolbar .btn.active,
+.tree-viewer-toolbar-compact .btn.active {
+    background-color: var(--ngp-primary, #3b6998);
+    border-color: var(--ngp-primary, #3b6998);
+    color: #fff;
+}
+
+/* Compact inline toolbar (used in Workspace history preview & BLAST card headers) */
+.tree-viewer-toolbar-compact {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+    font-weight: normal;
+}
+
+.tree-viewer-range-compact {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    font-size: 11px;
+    color: #5a6577;
+    margin: 0 2px;
+    white-space: nowrap;
+}
+
+.tree-viewer-range-compact input[type="range"] {
+    width: 60px;
+    vertical-align: middle;
+}
+
+.tree-viewer-viewport {
+    width: 100%;
+    overflow: auto;
+}
+
+.tree-viewer-viewport-full {
+    height: 800px;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+    background: #fff;
+}
+
+.tree-viewer-viewport svg {
+    max-width: none;
+}
+
+.branch-length-label {
+    font-size: 9px;
+    fill: #888;
+}
