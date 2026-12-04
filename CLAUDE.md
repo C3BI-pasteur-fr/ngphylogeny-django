@@ -5305,3 +5305,39 @@ and `templates/blast/result.html`) onto a single shared engine (`83a72a3`,
      of width (long FASTA/UniProt headers), freezing the tip font slider.
      `_combinedNodeStyler` enforces `options['font-size']` directly on tip
      `<text>` nodes (and 85% on internal support labels) at the end of `drawNode()`.
+
+### Home page, documentation & UI polish (2026-12-04, `cc481bc`..`a251138`)
+
+- **Home page redesign & ribbon removal** (`cc481bc`, `19a0e94`):
+  - Replaced the legacy dark-photo hero on `templates/home.html` with a light
+    two-column split hero (`.ngp-hero` in `assets/css/custom.css` +
+    `assets/images/hero-phylogeny.svg`), harmonized the Firefox extension card
+    (`.extension-banner`, without the `"New"` pill), and dropped the separate
+    `home.css` stylesheet include from `home.html`.
+  - Removed the `"Fork me on GitHub"` corner ribbon (`templates/base.html`,
+    `templates/maintenance.html`, `.github-fork-ribbon` CSS in `custom.css`).
+- **Documentation overhaul, screenshots & vector diagrams** (`a251138`):
+  - Rewrote `templates/documentation.html` and added `.doc-page` / updated
+    `#toc` styling in `assets/css/custom.css`: aligned menu names (`A la Carte`,
+    `Available Tools`, `Blast Analysis`), added `trimAl`, fixed OneClick default
+    branch supports (**PhyML+SMS**: `SH-like aLRT`, **FastTree**: `SH-like`),
+    removed `<span class="badge-new">New</span>` from Browser Extension, and
+    documented the shared **Interactive Phylogenetic Tree Viewer**, **Available
+    Tools** `bio.tools` modal, and **Workspace** RO-Crate / Permalink / retention
+    cutoffs (14d analyses/workflows, 7d BLAST, 24h/3h stale timeouts).
+  - Replaced the 8 legacy 2018 BS3 screenshots in `assets/images/doc/` with 9
+    current captures (`doc_oneclick.png`, `doc_advanced.png`, `doc_alacarte.png`,
+    `doc_tools.png`, `doc_blast.png`, `doc_blast_result.png`,
+    `doc_tree_viewer.png`, `doc_workspace_running.png`,
+    `doc_workspace_finished.png`).
+  - Replaced all 7 legacy PNG/Inkscape schematic diagrams (`workflow.svg`,
+    `workflow_tools.svg`, `ngphylo_galaxy.svg`, and
+    `doc/menu_oc_{phymlsms,phyml,fastme,fasttree}.svg`) with crisp SVGs matching
+    the redesigned palette/icons and deleted their obsolete `.png` exports.
+- **BLAST finished-result alert fix** (`a251138`, `templates/blast/result.html`):
+  - Wrapped `#info-refresh` and its 10s countdown JS in
+    `{% if not object.finished %}`: Bootstrap 5's `.d-flex` (`display: flex
+    !important`) previously overrode jQuery's `$('#info-refresh').hide()`,
+    leaving the "still running" banner visible on finished BLAST results.
+- **Note on temporary IFB Cloud fallback**: shut down on 2026-12-04 after
+  `ngphylogeny.fr` (Kubernetes `ngphylogenyfr-prod`) was back serving traffic.
