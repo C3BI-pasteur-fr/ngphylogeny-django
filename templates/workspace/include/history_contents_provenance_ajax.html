@@ -110,15 +110,15 @@
       margin-top: 0;
     }
   }
-  .history-run-info-card {
+  .history-section-card {
     border: none;
     border-radius: 10px;
     box-shadow: 0 1px 3px rgba(0, 0, 0, .06), 0 1px 12px rgba(0, 0, 0, .04);
     margin-top: 0;
-    margin-bottom: 24px;
+    margin-bottom: 22px;
     overflow: hidden;
   }
-  .history-run-info-card .card-header {
+  .history-section-card .card-header {
     background: #fafbfc;
     border-bottom: 1px solid #e9ecf1;
     padding: 10px 20px;
@@ -129,13 +129,33 @@
     color: #5a6577;
     display: flex;
     align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
     gap: 8px;
   }
-  .history-run-info-card .card-header .bi {
+  .history-section-title {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .history-section-title .bi {
     color: #446cb3;
     font-size: 14px;
   }
-  .history-run-info-card .card-body {
+  .history-section-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    text-transform: none;
+    letter-spacing: 0;
+  }
+  .history-header-btn {
+    font-size: 12px;
+    font-weight: 600;
+    padding: 3px 10px;
+    line-height: 1.4;
+  }
+  .history-section-card .card-body {
     padding: 16px 20px;
   }
   .run-info-label {
@@ -163,12 +183,137 @@
     font-weight: 400;
     color: #6b7280;
   }
-  .run-info-value code {
+  .run-info-value code,
+  .history-code-pill {
     color: #2c3e50;
     background: #f1f5f9;
     padding: 2px 7px;
     border-radius: 5px;
     font-size: 12.5px;
+  }
+  /* Modernized citations list inside history-section-card (overrides legacy
+     biblio.css vertical-timeline circle styles on this page without affecting
+     other pages that still use biblio.css). */
+  .history-section-card #publications.list ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .history-section-card #publications.list li {
+    margin: 0;
+    padding: 0;
+    border-bottom: 1px solid #eef2f6;
+  }
+  .history-section-card #publications.list li:last-child {
+    border-bottom: none;
+  }
+  .history-section-card #publications.list li a {
+    display: flex;
+    align-items: flex-start;
+    gap: 14px;
+    padding: 12px 20px;
+    color: #2c3e50;
+    text-decoration: none;
+    transition: background-color .12s ease;
+  }
+  .history-section-card #publications.list li a:hover {
+    background: #f8fafc;
+    color: #1b3a57;
+  }
+  .history-section-card #publications.list .pub-date {
+    float: none;
+    flex: none;
+    width: auto;
+    min-width: 52px;
+    height: auto;
+    padding: 3px 9px;
+    margin-top: 2px;
+    border-radius: 999px;
+    background: #eef3f8;
+    border: 1px solid #d5e0ec;
+    color: #2f567d;
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 1.3;
+    text-align: center;
+  }
+  .history-section-card #publications.list li .pub-date:before,
+  .history-section-card #publications.list li .pub-date:after {
+    display: none;
+    content: none;
+  }
+  .history-section-card #publications.list li a:hover > .pub-date {
+    border-color: #3b6998;
+    background: #e3ecf5;
+    color: #1b3a57;
+  }
+  .history-section-card #publications.list li .pub-content {
+    margin: 0;
+    padding: 0;
+    max-height: none;
+    overflow: visible;
+    font-size: 13.5px;
+    line-height: 1.5;
+    transition: none;
+  }
+  .history-section-card #publications.list li a:hover > .pub-content {
+    margin: 0;
+  }
+  .history-section-card #publications.list li .pub-title {
+    display: block;
+    font-weight: 600;
+    color: #1b3a57;
+    margin-bottom: 2px;
+  }
+  .history-section-card #publications.list li a:hover .pub-title {
+    color: #3b6998;
+    text-decoration: underline;
+  }
+  .history-section-card #publications.list li .pub-author-list {
+    display: block;
+    font-size: 12.5px;
+    color: #475569;
+  }
+  .history-section-card #publications.list li .pub-journal-name {
+    display: inline-block;
+    font-size: 12.5px;
+    font-style: italic;
+    color: #64748b;
+    margin-top: 1px;
+  }
+  /* Reproducibility row inside card */
+  .history-repro-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+  }
+  .history-repro-desc {
+    flex: 1 1 320px;
+    margin: 0;
+    font-size: 13.5px;
+    line-height: 1.55;
+    color: #475569;
+  }
+  .history-repro-desc a {
+    color: #3b6998;
+    font-weight: 500;
+  }
+  /* Session files empty state */
+  .history-empty-state {
+    padding: 20px;
+    text-align: center;
+    font-size: 13px;
+    color: #6b7280;
+  }
+  .history-empty-state .bi {
+    color: #94a3b8;
+    margin-right: 6px;
+  }
+  .history-session-table {
+    table-layout: auto;
   }
 </style>
 {% endblock %}
@@ -367,10 +512,12 @@
 </div>
 <div id="history-refreshable-staging" style="display:none;"></div>
 {% if run_info %}
-<div id="history-run-info" class="card history-run-info-card">
+<div id="history-run-info" class="card history-section-card">
   <div class="card-header">
-    <i class="bi bi-info-circle-fill"></i>
-    <span>Job information</span>
+    <span class="history-section-title">
+      <i class="bi bi-info-circle-fill"></i>
+      <span>Job information</span>
+    </span>
   </div>
   <div class="card-body">
     <div class="row g-3">
@@ -550,38 +697,103 @@
 </script>
 {% endif %}
 {% endif %}
-<h4>References of tools to cite</h4>
-<a class="badge text-bg-success" href="{% url 'get_dataset_citations_bibtex' object.history_info.id %}" target="_blank">bibTeX</a> <a class="badge text-bg-info text-dark" href="{% url 'get_dataset_citations_txt' object.history_info.id %}" target="_blank">txt</a>
-<article id="publications" class="list">
-  <ul id="pub-container" class="pubs">
+<div id="history-citations-card" class="card history-section-card">
+  <div class="card-header">
+    <span class="history-section-title">
+      <i class="bi bi-journal-text"></i>
+      <span>References of tools to cite</span>
+    </span>
+    <span class="history-section-actions">
+      <a class="btn btn-outline-secondary btn-sm history-header-btn"
+         href="{% url 'get_dataset_citations_bibtex' object.history_info.id %}" target="_blank">
+        <i class="bi bi-file-earmark-code"></i> BibTeX
+      </a>
+      <a class="btn btn-outline-secondary btn-sm history-header-btn"
+         href="{% url 'get_dataset_citations_txt' object.history_info.id %}" target="_blank">
+        <i class="bi bi-file-earmark-text"></i> Plain text
+      </a>
+    </span>
+  </div>
+  <div class="card-body p-0">
+    <article id="publications" class="list">
+      <ul id="pub-container" class="pubs"></ul>
+    </article>
+  </div>
+</div>
 
-  </ul>
-</article>
 {% if object.finished %}
-<h4>Reproducibility</h4>
-<a class="btn btn-outline-secondary" href="{% url 'history_rocrate' object.history_info.id %}">
-  <i class="bi bi-download"></i> Export RO-Crate
-</a>
-<p class="form-text">
-  Downloads an <a href="https://www.researchobject.org/ro-crate/" target="_blank">RO-Crate</a> -
-  a citable, machine-readable record of this analysis: the workflow, every tool used
-  (with version and citation), and links to every input/output file.
-</p>
+<div id="history-reproducibility-card" class="card history-section-card">
+  <div class="card-header">
+    <span class="history-section-title">
+      <i class="bi bi-archive-fill"></i>
+      <span>Reproducibility</span>
+    </span>
+    <span class="history-section-actions">
+      <span class="badge text-bg-light border text-muted fw-normal">RO-Crate 1.2</span>
+    </span>
+  </div>
+  <div class="card-body">
+    <div class="history-repro-row">
+      <p class="history-repro-desc">
+        Download an <a href="https://www.researchobject.org/ro-crate/" target="_blank">RO-Crate</a>
+        archive &mdash; a citable, machine-readable record of this analysis containing the workflow,
+        every tool used (with version and citation), and links to every input and output file.
+      </p>
+      <a class="btn btn-primary btn-sm flex-shrink-0" href="{% url 'history_rocrate' object.history_info.id %}">
+        <i class="bi bi-download me-1"></i> Export RO-Crate
+      </a>
+    </div>
+  </div>
+</div>
 {% endif %}
-<h4>Files stored in session</h4>
-<table  class="table table-striped ">
-  <tr><th>File ID</th><th>File Name</th><th>History ID</th><th>Remove</th></tr>
-  {% for id, values in request.session.files.items %}
-  <tr>
-  <td>{{id}}</td>
-  <td>{{values.name}}</td>
-  <td>{{values.history}}</td>
-  <td>
-    <a class="btn btn-outline-secondary btn-sm" title="Remove file from session"
-       data-bs-toggle="tooltip" data-bs-placement="right"
-       href="{% url 'remove_file_from_session' id %}">
-      <i class="bi bi-dash-lg text-primary"></i></a>
-  </td>
-  </tr>
-  {% endfor %}
-</table>
+
+<div id="history-session-files-card" class="card history-section-card">
+  <div class="card-header">
+    <span class="history-section-title">
+      <i class="bi bi-folder2-open"></i>
+      <span>Files stored in session</span>
+    </span>
+    <span class="history-section-actions">
+      <span class="badge text-bg-light border text-muted fw-normal">
+        {{ request.session.files|length }} file{{ request.session.files|length|pluralize }}
+      </span>
+    </span>
+  </div>
+  <div class="card-body p-0">
+    {% if request.session.files %}
+    <div class="table-responsive">
+      <table class="history-table history-session-table">
+        <thead>
+          <tr>
+            <th>File Name</th>
+            <th>File ID</th>
+            <th>History ID</th>
+            <th class="text-end">Remove</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for id, values in request.session.files.items %}
+          <tr>
+            <td class="col-filename">{{ values.name }}</td>
+            <td><code class="history-code-pill">{{ id }}</code></td>
+            <td><code class="history-code-pill">{{ values.history }}</code></td>
+            <td class="actions">
+              <a class="icon-btn danger" title="Remove file from session"
+                 data-bs-toggle="tooltip" data-bs-placement="left"
+                 href="{% url 'remove_file_from_session' id %}">
+                <i class="bi bi-trash"></i>
+              </a>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="history-empty-state">
+      <i class="bi bi-inbox"></i>
+      No files stored in your session yet. Click the <strong>+</strong> button next to any output above to reuse it in another analysis.
+    </div>
+    {% endif %}
+  </div>
+</div>

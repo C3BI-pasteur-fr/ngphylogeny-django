@@ -2877,7 +2877,9 @@ class HistoryRunInfoTest(TestCase):
         self.assertIn('Job information', html)
         self.assertLess(
             html.index('id="history-run-info"'),
-            html.index('<h4>References of tools to cite</h4>'))
+            html.index('id="history-citations-card"'))
+        self.assertIn('id="history-reproducibility-card"', html)
+        self.assertIn('id="history-session-files-card"', html)
         self.assertIn('2026-12-04 11:02:30', html)
         self.assertIn('0:02:30', html)
         self.assertIn('2 / 2 done', html)
