@@ -11,6 +11,7 @@
     {% include "include/tree_viewer_assets.html" %}
     <script type="text/javascript">
     $(document).ready(function(){
+	{% if not object.finished %}
 	var interval = 10000;
 	var elt = $('#countdown_span');
 	elt.html(interval / 1000);
@@ -22,9 +23,7 @@
 	    }
 	}
 	setInterval(countdown, 1000);
-	{% if object.finished %}
-
-	$('#info-refresh').hide();
+	{% else %}
 
 	var queryName = "{{ object.query_id|escapejs }}";
 	function blastNodeStyler(element, node_object) {
@@ -85,11 +84,13 @@
 {% endblock %}
 {% block xl-content %}
 <div class="blast-result-page mt-3">
+    {% if not object.finished %}
     <div id="info-refresh" class="alert alert-secondary alert-dismissible fade show d-flex align-items-center gap-2" role="alert">
         <i class="bi bi-arrow-clockwise spin"></i>
         <span>This BLAST search is still running — refreshing in <strong id="countdown_span">10</strong>s.</span>
         <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
     </div>
+    {% endif %}
 
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
         <div class="d-flex align-items-center gap-2">

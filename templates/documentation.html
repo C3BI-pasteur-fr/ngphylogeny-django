@@ -3,96 +3,81 @@
 {% load static %}
 {% block title %}Documentation{% endblock %}
 {% block content %}
-{% comment %} import from html source code on documentation of phylogeny.fr {% endcomment %}
-
 <script>
   $(document).ready(function(){
-  toc();
+    toc();
   });
 </script>
 
+<div class="doc-page">
 <h1>Documentation</h1>
-<div id="toc">
-</div>
+<div id="toc"></div>
 
 {% markdown %}
 
 ## Overview
 
-NGPhylogeny.fr is a webservice dedicated to phylogenetic analysis. It provides a  complete  set
-of phylogenetic tools and workflows adapted to  various contexts and various levels of user
-expertise. It is built around the main steps of most phylogenetic analyses:
+NGPhylogeny.fr is a web service dedicated to phylogenetic analysis. It provides a complete set of phylogenetic tools and workflows adapted to various biological contexts and levels of user expertise, organized around the main steps of most phylogenetic analyses:
 
-<center>
-![Workflow]({% static 'images/workflow.png' %})
-</center>
+<img src="{% static 'images/workflow.svg' %}" alt="Phylogenetic workflow steps" class="doc-diagram">
 
-NGPhylogeny.fr integrates several tools for each steps of the workflow:
-<center>
-![Workflow]({% static 'images/workflow_tools.png' %})
-</center>
+NGPhylogeny.fr integrates several tools for each step of the workflow:
 
-Different ways of using NGPhylogeny.fr are offered, depending on the user needs or expertise:
+<img src="{% static 'images/workflow_tools.svg' %}" alt="Tools integrated at each workflow step" class="doc-diagram">
 
-1. [Oneclick workflows]({% url 'workflow_oneclick_list' %}) are already preconfigured with default options that should work on the majority of usecases. The only required
-input is the sequence data file in Fasta format. Input data type (dna or protein) is detected automatically;
-2. [Advanced workflows]({% url 'workflows_advanced' %}) have basically the same structure as oneclick workflows, but can be parametrized.
-It means that the user should customize the options of each step of the workflows: alignment, curation, tree inference.
-3. [Workflow maker]({% url 'workflows_alacarte' %}) allows the user to choose the combination of tools that suits best his/her needs, and to customize the parameters.
-4. [Individual tools]({% url 'tools' %}) may be run if specific taks are required.
+Different ways of using NGPhylogeny.fr are offered depending on your needs and expertise:
 
-Moreover, NGPhylogeny.fr provides a user-friendly visualization layer specific to the different
-kinds of data usually manipulated in phylogenetics (i.e. alignments, trees).
+1. [One click workflows]({% url 'workflow_oneclick_list' %}) are preconfigured with sensible defaults that work for the majority of use cases. The only required input is a sequence dataset in FASTA format (or a previous BLAST run); sequence type (DNA or protein) is detected automatically.
+2. [Advanced workflows]({% url 'workflows_advanced' %}) follow the same four-step structure as One click workflows, but let you customize the parameters of each step (alignment, curation, tree inference, and branch support).
+3. [A la Carte]({% url 'workflows_alacarte' %}) lets you assemble your own workflow by choosing which tool to run at each step — skipping optional steps if needed — and customizing all parameters.
+4. [Individual tools]({% url 'tools' %}) can be configured and launched independently when specific tasks are required.
 
-Finally, Blast-Search module is placed upstream phylogenetic workflows and aims at searching for sequences that are similar to a given user input sequence. Blast-Search then analyses Blast results and builds a quick (and inaccurate) tree in which users can remove unwanted sequences. Remaining sequences may then be used as input of any ngphylogeny.Fr workflows.
+NGPhylogeny.fr also provides built-in interactive visualization for alignments (MSAViewer) and phylogenetic trees (the interactive Phylogenetic Tree Viewer), as well as an upstream [Blast Analysis]({% url 'blast_form' %}) module that retrieves homologous sequences, builds a quick neighbor-joining tree so you can prune unwanted hits, and feeds the curated sequence set directly into any NGPhylogeny.fr workflow.
 
 ### Branch supports
 
-In addition to their respective bootstraps, almost all tree inference tools are proposed with the following branch support computations:
+In addition to each tree inference tool's native branch supports (such as SH-like aLRT or aBayes), NGPhylogeny.fr offers two bootstrap branch support methods across most tree inference tools:
 
 1. Felsenstein Bootstrap Proportions (FBP);
 2. Transfer Bootstrap Expectation ([TBE](https://booster.pasteur.fr)).
 
-For example, it is possible to compute FBP and TBE supports with FastTree.
-
-Bootstrap options are accessible via "Advanced workflows" and "Workflow maker".
+For example, you can compute FBP or TBE bootstrap supports with FastTree, FastME, or PhyML. Bootstrap options are available in **Advanced workflows** and **A la Carte**.
 
 ### Computations
 
-NGPhylogeny.fr works together with Institut Pasteur [Galaxy instance](https://galaxy.pasteur.fr/) to:
+NGPhylogeny.fr works together with the Institut Pasteur [Galaxy instance](https://galaxy.pasteur.fr/) to:
 
 1. Manage tools and workflows;
 2. Run tools and workflows on the underlying computing cluster;
-3. Keep track of run histories.
+3. Keep track of run histories and datasets.
 
-<center>
-![Workflow]({% static 'images/ngphylo_galaxy.png' %})
-</center>
+<img src="{% static 'images/ngphylo_galaxy.svg' %}" alt="NGPhylogeny.fr and Galaxy architecture" class="doc-diagram">
 
-## Oneclick workflows
-One click workflows are accessible via the "Phylogeny Analysis/One click workflow" link on the tool bar:
+## One click workflows
 
-![One click workflows]({% static 'images/doc/menu_oc_1.png' %})
+One click workflows are accessible via **Phylogeny Analysis → One click workflows** in the navigation bar:
 
-The 4 oneclick workflows implemented in NGPhylogeny.fr differ by the tree inference tool:
+<img src="{% static 'images/doc/doc_oneclick.png' %}" alt="One click workflows page" class="doc-shot">
 
-1. PhyML+SMS: This workflow uses [PhyML+SMS](http://www.atgc-montpellier.fr/phyml-sms/) to select the best evolutionary model and to infer the trees. However, it may not handle very large datasets, as the tree inference may take a very long time. SH-like aLRT branch supports are computed by default;
-2. PhyML: This workflow uses [PhyML](http://www.atgc-montpellier.fr/phyml/) to infer trees. Default options depend on data type (dna, protein). Like PhyML+SMS, large datasets may not be analyzed with this workflow;
-3. FastME: This workflow infer trees using [FastME](http://www.atgc-montpellier.fr/fastme/). FastME provides distance algorithms to infer phylogenies and can work with large datasets;
-4. FastTree: This workflow runs [FastTree](http://www.microbesonline.org/fasttree/) to infer trees. "FastTree infers approximately-maximum-likelihood phylogenetic trees from alignments of nucleotide or protein sequences" and works for very large datasets. Local branch supports (SH) are computed by default by FastTree.
+The four One click workflows differ by their tree inference tool:
 
-Sections below describe these oneclick workflows and all the steps.
+1. **PhyML+SMS**: Uses [PhyML+SMS](http://www.atgc-montpellier.fr/phyml-sms/) to select the best evolutionary model and infer a maximum-likelihood tree. It may not be suited for very large datasets due to runtime. **SH-like aLRT** branch supports are computed by default.
+2. **PhyML**: Uses [PhyML](http://www.atgc-montpellier.fr/phyml/) to infer maximum-likelihood trees with default substitution models adapted to the detected sequence type (DNA or protein). Like PhyML+SMS, very large datasets may take a long time.
+3. **FastME**: Uses [FastME](http://www.atgc-montpellier.fr/fastme/) distance algorithms to infer trees and scales well to large datasets.
+4. **FastTree**: Runs [FastTree](http://www.microbesonline.org/fasttree/) to infer approximately-maximum-likelihood phylogenetic trees from nucleotide or protein alignments and handles very large datasets. Local **SH-like** branch supports are computed by default.
+
+Sections below describe each One click workflow, its outputs, and its default parameters.
 
 ### PhyML+SMS
 
-![PhyML+SMS workflow]({% static 'images/doc/menu_oc_phymlsms.png' %})
+<img src="{% static 'images/doc/menu_oc_phymlsms.svg' %}" alt="PhyML+SMS workflow diagram" class="doc-diagram">
 
 Workflow outputs:
 
 * MAFFT:
   - Alignment (FASTA)
   - Guide Tree (TXT)
-  - Output logs (TXT
+  - Output logs (TXT)
 * BMGE:
   - Cleaned sequences Html (HTML)
   - Cleaned sequences Nexus (NEXUS)
@@ -103,19 +88,19 @@ Workflow outputs:
   - Output tree (NEWICK)
   - SMS model comparison (TXT)
   - SMS best model (TXT)
-* Newick Display
+* Newick Display:
   - Tree image (SVG)
 
 ### PhyML
 
-![One click workflows]({% static 'images/doc/menu_oc_phyml.png' %})
+<img src="{% static 'images/doc/menu_oc_phyml.svg' %}" alt="PhyML workflow diagram" class="doc-diagram">
 
 Workflow outputs:
 
 * MAFFT:
   - Alignment (FASTA)
   - Guide Tree (TXT)
-  - Output logs (TXT
+  - Output logs (TXT)
 * BMGE:
   - Cleaned sequences Html (HTML)
   - Cleaned sequences Nexus (NEXUS)
@@ -125,19 +110,19 @@ Workflow outputs:
   - Output logs (TXT)
   - PhyML statistics (TXT)
   - Output tree (NEWICK)
-* Newick Display
+* Newick Display:
   - Tree image (SVG)
 
 ### FastME
 
-![One click workflows]({% static 'images/doc/menu_oc_fastme.png' %})
+<img src="{% static 'images/doc/menu_oc_fastme.svg' %}" alt="FastME workflow diagram" class="doc-diagram">
 
 Workflow outputs:
 
 * MAFFT:
   - Alignment (FASTA)
   - Guide Tree (TXT)
-  - Output logs (TXT
+  - Output logs (TXT)
 * BMGE:
   - Cleaned sequences Html (HTML)
   - Cleaned sequences Nexus (NEXUS)
@@ -147,19 +132,19 @@ Workflow outputs:
   - Output logs (TXT)
   - Distance Matrix (TXT)
   - Output tree (NEWICK)
-* Newick Display
+* Newick Display:
   - Tree image (SVG)
 
 ### FastTree
 
-![One click workflows]({% static 'images/doc/menu_oc_fasttree.png' %})
+<img src="{% static 'images/doc/menu_oc_fasttree.svg' %}" alt="FastTree workflow diagram" class="doc-diagram">
 
 Workflow outputs:
 
 * MAFFT:
   - Alignment (FASTA)
   - Guide Tree (TXT)
-  - Output logs (TXT
+  - Output logs (TXT)
 * BMGE:
   - Cleaned sequences Html (HTML)
   - Cleaned sequences Nexus (NEXUS)
@@ -168,7 +153,7 @@ Workflow outputs:
 * FastTree:
   - Output logs (TXT)
   - Output tree (NEWICK)
-* Newick Display
+* Newick Display:
   - Tree image (SVG)
 
 ### Default options
@@ -178,8 +163,8 @@ Workflow outputs:
 - MAFFT flavour: `auto`
 - Gap extension penalty: `0.123`
 - Gap opening penalty: `1.53`
-- Direction of nucleotide sequences : do not adjust direction
-- Matrix selection : `No matrix`
+- Direction of nucleotide sequences: do not adjust direction
+- Matrix selection: `No matrix`
 - Reorder output: `No`
 - Output format: `FASTA`
 
@@ -196,168 +181,198 @@ Workflow outputs:
 
 #### PhyML+SMS
 
-- Statistical criterion to select the model : `AIC`
-- Tree topology search : `SPR`
-- Branch support: `No branch support`
+- Statistical criterion to select the model: `AIC`
+- Tree topology search: `SPR`
+- Branch support: `SH-like aLRT`
 
 #### PhyML
 
-- Proportion of invariant sites : `Estimated`
-- Number of categories for the discrete gamma model : `4`
+- Proportion of invariant sites: `Estimated`
+- Number of categories for the discrete gamma model: `4`
 - Parameters of the gamma model: `estimated`
 - Tree topology search: `SPR`
 - Optimise parameters: `tlr`
 - Statistical test for branch support: `No branch support`
-- If Nucleotide sequence:
+- If nucleotide sequence:
   - Transition/transversion ratio: `estimated`
   - Substitution model: `GTR`
   - Equilibrium frequencies: `Empirical`
 - If amino-acid sequence:
   - Model: `LG`
-  - Equilibrium frequencies : `ML model`
+  - Equilibrium frequencies: `ML model`
 
 #### FastME
 
-- Model :
-    - if dna: `TN93`,
-    - if protein: `LG`
+- Model:
+  - If DNA: `TN93`
+  - If protein: `LG`
 - Equilibrium frequencies: `estimated`
 - Gamma distributed rates across sites: `Yes`
 - Gamma distribution parameter: `1.0`
 - Remove gap strategy: `Pairwise deletion of gaps`
 - Starting tree: `BioNJ`
-- Tree Refinement: `BalME SPR`
+- Tree refinement: `BalME SPR`
 - Bootstrap: `No`
 - Decimal precision for branch lengths: `6`
 
 #### FastTree
 
-- Model: if nucleotide sequence: `gtr`, if amino-acid sequence: `lg`
+- Model: `gtr` (nucleotide) or `lg` (amino-acid)
 - Use Gamma distribution: `Yes`
-- Branch support: `No Branch Support`
+- Branch support: `SH-like`
 
 ## Advanced workflows
-Advanced workflows are accessible via the "Phylogeny Analysis/Advanced workflows" link on the tool bar:
 
-![Advanced workflows]({% static 'images/doc/menu_aw_1.png' %})
+Advanced workflows are accessible via **Phylogeny Analysis → Advanced workflows** in the navigation bar:
 
-Advanced workflows have the same structure as oneclick workflows, but some options can be customized.
+<img src="{% static 'images/doc/doc_advanced.png' %}" alt="Advanced workflows selection page" class="doc-shot">
 
-In particular, it is possible to perform specific bootstrap analyses:
+Advanced workflows share the same four-step pipeline as One click workflows, but open a configuration page where the options of each step can be customized before submission.
 
-- No bootstrap (default);
+In particular, you can choose the branch support method to compute:
+
+- No bootstrap;
 - Classical bootstrap (Felsenstein Bootstrap Proportions: FBP);
 - Transfer Bootstrap Expectation (TBE);
-- Specific branch supports depending on the tree inference program:
-    * aLRT
-    * SH-like
-    * aBayes
+- Program-specific branch supports depending on the tree inference tool:
+  * aLRT
+  * SH-like
+  * aBayes
 
-## Workflow Maker
-The workflow maker is accessible via the "Phylogeny Analysis/Workflow maker" link on the tool bar:
+## A la Carte
 
-![Workflow Maker]({% static 'images/doc/menu_wm_1.png' %})
+The A la Carte workflow builder is accessible via **Phylogeny Analysis → A la Carte** in the navigation bar:
 
-In this mode, users can choose the tool they want to run at each step of the workflow:
+<img src="{% static 'images/doc/doc_alacarte.png' %}" alt="A la Carte workflow builder" class="doc-shot">
 
-1. Multiple alignment: Clustal omega; MAFFT; MUSCLE;
-2. Alignment curation: BMGE; Gblocks; Noisy;
-3. Tree inference: FastME; FastTree; MrBayes; PhyML+SMS; PhyML; TNT;
-4. Tree rendering: Newick Display.
+In this mode, you choose the exact combination of tools to run at each step — and may skip optional steps (for instance, skipping alignment if your sequences are already aligned):
 
-In addition, parameters of each step should be specified.
+1. **Multiple Alignment**: Clustal Omega, MAFFT, MUSCLE
+2. **Alignment Curation**: BMGE, Gblocks, Noisy, trimAl
+3. **Tree Inference**: FastME, FastTree, MrBayes, PhyML+SMS, PhyML, TNT
+4. **Tree Rendering**: Newick Display
 
-## Launch individual tools
-Tools that make up the workflows can be configured and run independently. They are available via the "tools" link on the toolbar:
+The live workflow diagram updates as you pick tools. Click **Continue** to configure the parameters of each selected step and launch the analysis.
 
-![Workflow Maker]({% static 'images/doc/menu_tools_1.png' %})
+## Available Tools
 
-## Blast-Search
-Blast-Search is accessible via the "Phylogeny Analysis/Blast" link on the tool bar:
+All tools used in NGPhylogeny.fr workflows — along with tree conversion and bootstrap utilities — can also be configured and run individually via **Tools** in the navigation bar:
 
-![Workflow Maker]({% static 'images/doc/menu_blast_1.png' %})
+<img src="{% static 'images/doc/doc_tools.png' %}" alt="Available Tools catalog" class="doc-shot">
 
-User just have to paste an input sequence, and specify a few options:
+Use the category filter pills or the search box to locate a tool quickly. Clicking the info icon (`i`) on any tool opens a metadata panel showing its description, EDAM topics and operations, publications, and links to its `bio.tools` entry.
 
-1. Program: blastp, blastn, blastx, tblastn;
-2. Database: refseq, swissprot, nr, etc.;
-3. Max number of results: Only the specified number of closest sequences will be taken into account (based on bitscore);
-4. E.Value threshold;
-5. Query coverage threshold: percentage of aligned sequence compared to query length;
-6. Contact Email: Optional parameter, to be notified when analysis is over.
+## Blast Analysis
 
-A Blast run will be launched on the Galaxy instance. The given number of best matches will be treated, and a neighbor joining tree will be computed from a distance matrix (Kimura distance for DNA sequences and Jukes Cantor distance for Protein sequences).
+Blast Analysis is accessible via **Phylogeny Analysis → Blast Analysis** in the navigation bar:
 
-Once the neighbor joining tree is computed, it is displayed in a dynamic visualizer in which clades to remove can be selected individually. Clicking the "Delete selected sequences" button with then remove the sequences from the dataset.
+<img src="{% static 'images/doc/doc_blast.png' %}" alt="BLAST homolog search form" class="doc-shot">
 
-This sequences can be used as input of any phylogenetic workflows by selecting the given blast analysis in the input panel, and then submiting the job:
-<center>![Blast Run as Input]({% static 'images/doc/blast_run_as_input.png' %})</center>
+Paste a query sequence (or click **Load example**) and configure the search parameters:
 
+1. **Server & Program**: `blastp`, `blastn`, `blastx`, `tblastn`;
+2. **Database**: `swissprot`, `refseq`, `nr`, etc.;
+3. **Max number of hits**: only the top matching sequences (ranked by bitscore) are kept;
+4. **E-value threshold** and **Query coverage threshold** (minimum percentage of query length aligned);
+5. **Contact Email** (optional): receive an email notification when the search finishes.
 
-## Browser Extension <span class="badge-new">New</span>
+Previous BLAST searches launched during your current session are listed below the form for quick access.
 
-The [NGPhylogeny.fr Firefox extension](https://github.com/C3BI-pasteur-fr/ngphylogeny-browser-extension) detects sequences (nucleotide or protein) on the web page you're viewing, fetches one directly by NCBI/UniProt accession number, or pulls a whole set of orthologs from [OrthoDB](https://www.orthodb.org/) by gene name and taxonomy level - then formats them as FASTA and pastes them into a One Click or BLAST-Search form, without having to save them to a file first.
+Once the BLAST search completes, NGPhylogeny.fr retrieves the matched sequences, builds a quick (and inaccurate) neighbor-joining tree from a distance matrix (Kimura distance for DNA, Jukes-Cantor for protein), and displays it in the interactive tree viewer with your query sequence highlighted in blue:
 
-[Install it for Firefox](https://github.com/C3BI-pasteur-fr/ngphylogeny-browser-extension/releases/download/v0.5.1/4d1996c9cfc44481a440-0.5.1.xpi) - Firefox should show an "Add extension?" prompt automatically.
+<img src="{% static 'images/doc/doc_blast_result.png' %}" alt="BLAST result page with interactive quick tree" class="doc-shot">
+
+Click nodes or clades in the quick tree (or filter with the tip search box and click **Select matches**) to mark unwanted sequences, then click **Delete selected sequences** to prune them from the dataset. You can also remove individual hits below the tree or download the curated FASTA file directly.
+
+To run a phylogenetic analysis on these curated homologs, open any workflow (**One click**, **Advanced**, or **A la Carte**), pick the BLAST run in the input panel, and submit the job.
+
+## Interactive Phylogenetic Tree Viewer
+
+NGPhylogeny.fr includes an interactive phylogenetic tree viewer used across finished Workspace analyses (inline preview and full-page view) as well as BLAST result pages:
+
+<img src="{% static 'images/doc/doc_tree_viewer.png' %}" alt="Interactive Phylogenetic Tree Viewer" class="doc-shot">
+
+Key features available in the toolbar:
+
+- **Layouts & display:** switch between **Linear**, **Circular**, and **Unrooted** layouts; toggle **Cladogram** mode (equal-length branches), **Align tips**, **Support** values (color-coded by strength, with a threshold input to hide low-support labels), and **Branch lengths**.
+- **Scale bar:** an automatic, zoom-aware substitution scale bar is displayed whenever branch lengths are shown, across all three layouts.
+- **Tree manipulation:** one-click **Midpoint reroot** and **Ladderize** (sort clades by size), plus clicking any internal node or tip to collapse/expand clades, reroot on a branch, or select descendants.
+- **Tip search & selection:** search tip labels by substring or `/regex/` to highlight matching leaves live, select all matches in one click, and copy selected tip names to the clipboard.
+- **Navigation & export:** zoom with the mouse wheel or toolbar buttons, drag to pan, adjust font size and canvas dimensions, switch to **Fullscreen**, or export the current view as **SVG**, high-resolution **2× PNG**, or **Newick (NWK)**.
+
+## Browser Extension
+
+The [NGPhylogeny.fr Firefox extension](https://github.com/C3BI-pasteur-fr/ngphylogeny-browser-extension) detects sequences (nucleotide or protein) on the web page you are viewing, fetches sequences directly by NCBI/UniProt accession number, or pulls a set of orthologs from [OrthoDB](https://www.orthodb.org/) by gene name and taxonomy level — then formats them as FASTA and pastes them into a One click or Blast Analysis form, without having to save them to a file first.
+
+[Install it for Firefox](https://github.com/C3BI-pasteur-fr/ngphylogeny-browser-extension/releases/download/v0.5.1/4d1996c9cfc44481a440-0.5.1.xpi) — Firefox should show an "Add extension?" prompt automatically.
 
 ### From a page
 
-1. Open a page containing sequences (NCBI, UniProt, an online FASTA file, an article...). Optionally select just the text you want first.
+1. Open a page containing sequences (NCBI, UniProt, an online FASTA file, an article, etc.). Optionally select just the text you want first.
 2. Click the extension icon: the detected sequences are listed (editable name, DNA/RNA/protein type, length). Untick anything you don't want.
 3. Choose a destination: **One Click** (several sequences, via checkboxes) or **Blast** (a single sequence, via a radio button).
-4. Click "Send to NGPhylogeny"/"Send to Blast": a new tab opens with the corresponding NGPhylogeny.fr form, pre-filled with the sequences in FASTA format (also copied to the clipboard as a safety net).
-5. The form is never submitted automatically - review it, then start the analysis yourself.
+4. Click **Send to NGPhylogeny** / **Send to Blast**: a new tab opens with the corresponding NGPhylogeny.fr form pre-filled with the sequences in FASTA format (also copied to the clipboard as a safety net).
+5. The form is never submitted automatically — review it, then start the analysis yourself.
 
 ### By accession or ortholog search
 
-Don't have the sequence open in a tab? Type one or more accession numbers (space, comma or newline separated) into the popup's "Fetch by accession" box and click **Fetch** - each is tried against NCBI and UniProt until one answers.
+Don't have the sequence open in a tab? Type one or more accession numbers (space-, comma-, or newline-separated) into the popup's **Fetch by accession** box and click **Fetch** — each accession is queried against NCBI and UniProt until one answers.
 
-Building a species tree instead? Use "Fetch orthologs (OrthoDB)": type a gene/protein name (e.g. `TRIM5`) and, optionally, a taxonomy level (e.g. `Primates`) to control how broad the search is, then pick one of the matching orthologous groups to fetch every ortholog in it in one go, one sequence per species.
+Building a species tree instead? Use **Fetch orthologs (OrthoDB)**: type a gene/protein name (e.g. `TRIM5`) and, optionally, a taxonomy level (e.g. `Primates`) to control how broad the search is, then pick one of the matching orthologous groups to fetch every ortholog in it in one go, one sequence per species.
 
 Fetched sequences land alongside the page-detected ones and are sent the same way.
 
+## Workspace, Reproducibility & Data Retention
 
-## Typical analysis
+Once a workflow or individual tool is launched, you are redirected to its Workspace page showing live execution progress:
 
-Once the phylogenetic workflow is configured and launched, user is redirected to a waiting page giving informations about the run:
+<img src="{% static 'images/doc/doc_workspace_running.png' %}" alt="Running workflow in the Workspace" class="doc-shot">
 
-![Workflow Maker]({% static 'images/doc/typical_wf.png' %})
+All workflows begin by uploading input data to the Galaxy backend, after which each step progresses through **Waiting** (gray), **Running** (pulsing blue), and **Done** (green) — or **Error** (red) if a problem occurs. You can rename the analysis or enter a notification email while it runs.
 
-All workflows start by uploading input data to Institut Pasteur Galaxy server. Each step of the workflow is then put in pending status, waiting for available resources on the Galaxy server.
+Once the analysis completes, an interactive preview of the inferred tree is shown directly at the top of the page, followed by all generated files and ready-to-use tool citations (**bibTeX** and **txt**):
 
-![Workflow Maker]({% static 'images/doc/typical_wf_end.png' %})
+<img src="{% static 'images/doc/doc_workspace_finished.png' %}" alt="Finished workflow in the Workspace with inline tree preview" class="doc-shot">
 
-Once a step executed, corresponding result files are downloadable or viewable depending on the format. Images, trees, and alignments are viewable through specific viewers. In addition, trees may be uploaded to iTOL for further investigations.
+From the Workspace you can:
 
+- **Inspect & download outputs:** download any file, view logs/text outputs, inspect alignments in **MSAViewer**, open trees in the full-page **Interactive Phylogenetic Tree Viewer**, or upload trees directly to **iTOL** for advanced annotation.
+- **Share or bookmark your session:** use the session **Permalink** on the Workspace list page to reopen your analyses from another browser or share them with collaborators.
+- **Export RO-Crate:** download a self-contained [RO-Crate](https://www.researchobject.org/ro-crate/) archive containing inputs, workflow metadata, tool versions, and output datasets for long-term reproducibility.
+
+### Data retention
+
+On the public NGPhylogeny.fr server, analyses and custom workflow definitions are kept for **14 days**, and BLAST searches are kept for **7 days**, after which they are automatically purged. Workflow runs that stay unfinished for more than **24 hours** (or **3 hours** for BLAST searches) are automatically marked as failed. Please download your results or export an RO-Crate archive before expiration.
 
 ## Run NGPhylogeny.fr locally (Docker)
 
 NGPhylogeny.fr can be run locally with [Docker Compose](https://docs.docker.com/compose/).
 
-If you already have a Galaxy server running somewhere, with NGPhylogeny's tools and workflows installed (see the [NGPhylogeny_fr_galaxytools](https://github.com/C3BI-pasteur-fr/ngphylogeny-galaxy) repository), point NGPhylogeny.fr at it and start it:
+If you already have a Galaxy server running with NGPhylogeny's tools and workflows installed (see the [NGPhylogeny_fr_galaxytools](https://github.com/C3BI-pasteur-fr/ngphylogeny-galaxy) repository), point NGPhylogeny.fr at it and start it:
 
 <pre>NGPHYLO_GALAXY_URL=http://host.docker.internal:8080 \
 NGPHYLO_GALAXY_KEY=&lt;galaxy admin api key&gt; \
 docker compose up -d</pre>
 
-This starts the Django app (on [http://localhost:8000](http://localhost:8000)) together with Postgres, Redis, and a Celery worker/beat, plus a one-shot service that runs migrations and creates an admin user (`admin` / `password` by default - override with the `NGPHYLO_ADMIN_USER`/`NGPHYLO_ADMIN_EMAIL`/`NGPHYLO_ADMIN_PASSWORD` environment variables).
+This starts the Django app (on [http://localhost:8000](http://localhost:8000)) together with Postgres, Redis, and a Celery worker/beat, plus a one-shot service that runs migrations and creates an admin user (`admin` / `password` by default — override with the `NGPHYLO_ADMIN_USER`, `NGPHYLO_ADMIN_EMAIL`, and `NGPHYLO_ADMIN_PASSWORD` environment variables).
 
-Don't have a Galaxy server available? `docker-compose.standalone.yml` brings up NGPhylogeny.fr *and* a full Galaxy server - with NGPhylogeny's own tools and workflows already installed - in one command:
+Don't have a Galaxy server available? `docker-compose.standalone.yml` brings up NGPhylogeny.fr *and* a full Galaxy server — with NGPhylogeny's own tools and workflows already installed — in one command:
 
 <pre>git clone https://github.com/C3BI-pasteur-fr/ngphylogeny-galaxy.git ../NGPhylogeny_fr_galaxytools
 docker compose -f docker-compose.standalone.yml up -d</pre>
 
-First boot takes a few minutes (pulling images, installing tool dependencies). NGPhylogeny.fr then comes up at [http://localhost:8000](http://localhost:8000), Galaxy itself at [http://localhost:8080](http://localhost:8080).
+First boot takes a few minutes (pulling images and installing tool dependencies). NGPhylogeny.fr then comes up at [http://localhost:8000](http://localhost:8000) and Galaxy at [http://localhost:8080](http://localhost:8080).
 
 See the project's [README](https://github.com/C3BI-pasteur-fr/ngphylogeny-django#docker) for the full set of configuration options (maintenance mode, BLAST server selection, email notifications).
 
 ## Dataset size limitation
 
-NGPhylogeny can handle large datasets. However, on the public server, we implemented limitations on the number and length of sequences that depend on the running tool. An error is displayed if the dataset is too large to be analyzed with the public instance of NGPhylogeny.fr.
+NGPhylogeny.fr can handle large datasets. However, on the public server, limits on the number and length of sequences are enforced depending on the selected tool. An error message is displayed if a dataset exceeds the public instance limits.
 
-In contrast, these limitations are not activated if you run NGPhylogeny.fr locally using Docker.
+These sequence count and length limits are disabled when you run NGPhylogeny.fr locally with Docker.
 
 Uploaded files are limited to {{ max_upload_mb }} MB, including when running NGPhylogeny.fr locally with Docker.
 
 {% endmarkdown %}
+</div>
 {% endblock %}
