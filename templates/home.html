@@ -1,42 +1,64 @@
 {% extends "base.html" %}
 {% load static %}
-{% block stylesheet %}
-    <link rel="stylesheet" type="text/css" href="{% static 'css/home.css' %}"/>
-{% endblock %}
-    {% block jumbotron %}
-    <div class="jumbotron-home">
-      <div class="jumbotron-layer">
-	{# <img alt="phylogeny.fr" src="{% static 'images/logo_phylogeny-fr.png' %}" class="center-block"> #}
-        <p><strong><em>Robust phylogenetic analysis for everyone. </em></strong></p>
-	<p><i class="bi bi-chevron-right"></i>
-        Free, simple to use web service dedicated to
-        reconstructing and analysing phylogenetic relationships between
-        molecular sequences.</p>
-	    <img id="genie" src="{% static 'images/genie.svg' %}"/>
-        <p class="text-center">
-	  <a href="{% url 'workflow_oneclick_list' %}" class="btn playbtn">
-            <i class="bi bi-play-fill"></i> <strong>Let's GO !</strong> with One Click Workflow
-          </a>
-	</p>
-      </div>
-</div>
+{% block jumbotron %}
+    <section class="ngp-hero">
+        <div class="container">
+            <div class="row align-items-center g-4">
+                <div class="col-lg-7">
+                    <span class="ngp-hero-eyebrow">
+                        <i class="bi bi-diagram-3"></i>
+                        Free &amp; Open Web Service &middot; Institut Pasteur
+                    </span>
+                    <h2 class="ngp-hero-title">
+                        Robust phylogenetic analysis for everyone
+                    </h2>
+                    <p class="ngp-hero-lead">
+                        Reconstruct, curate, and visualize molecular phylogenies directly in your browser &mdash; from raw FASTA sequences to publication-ready trees, with no installation required.
+                    </p>
+                    <div class="ngp-hero-actions">
+                        <a href="{% url 'workflow_oneclick_list' %}" class="btn btn-primary ngp-hero-cta">
+                            <i class="bi bi-play-fill"></i> Start with One Click
+                        </a>
+                        <a href="{% url 'blast_form' %}" class="btn btn-outline-primary">
+                            <i class="bi bi-search"></i> BLAST Homolog Search
+                        </a>
+                        <a href="{% url 'tools' %}" class="btn btn-outline-secondary">
+                            <i class="bi bi-briefcase"></i> Browse Tools
+                        </a>
+                    </div>
+                    <div class="ngp-hero-highlights">
+                        <span><i class="bi bi-check2-circle"></i> Curated pipelines</span>
+                        <span><i class="bi bi-check2-circle"></i> Interactive tree viewer</span>
+                        <span><i class="bi bi-check2-circle"></i> RO-Crate reproducibility</span>
+                    </div>
+                </div>
+                <div class="col-lg-5 d-none d-md-block text-center">
+                    <img src="{% static 'images/hero-phylogeny.svg' %}"
+                         alt="Multiple sequence alignment flowing into a phylogenetic tree"
+                         class="ngp-hero-art img-fluid" width="460" height="250"/>
+                </div>
+            </div>
+        </div>
+    </section>
 {% endblock %}
 {% block content %}
-    <hr>
+    <div class="home-section-heading mt-4 mb-3">
+        <span>Choose your workflow mode</span>
+    </div>
+
     {% include "include/phylogeny_analysis_list.html" %}
-    <div class="extension-banner">
-        <svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="#1f77b4" stroke-width="1.6" class="extension-banner-icon">
-            <rect x="3" y="4" width="18" height="14" rx="2"/>
-            <path d="M3 8h18"/>
-            <path d="M12 12v6M9 21h6M9 15h1M12 15h1M15 15h1"/>
-        </svg>
+
+    <div class="extension-banner mt-4">
+        <div class="extension-banner-icon-wrap" aria-hidden="true">
+            <i class="bi bi-puzzle-fill"></i>
+        </div>
         <div class="extension-banner-text">
-            <h3>Browser Extension <span class="badge-new">New</span></h3>
-            <p>Paste sequences from any page straight into an NGPhylogeny One Click or BLAST form.</p>
+            <h3>Firefox Browser Extension</h3>
+            <p>Send sequences from any web page straight into an NGPhylogeny One Click or BLAST form.</p>
         </div>
         <a href="https://github.com/C3BI-pasteur-fr/ngphylogeny-browser-extension/releases/download/v0.5.1/4d1996c9cfc44481a440-0.5.1.xpi"
-           class="btn extension-banner-btn">
-            Get it for Firefox
+           class="btn btn-outline-primary extension-banner-btn">
+            <i class="bi bi-download"></i> Get it for Firefox
         </a>
     </div>
 {% endblock %}

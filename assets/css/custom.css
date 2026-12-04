@@ -1620,3 +1620,144 @@ table.history-table {
 .pow-captcha-status-error {
     color: #a94442;
 }
+
+/* Home page Option A hero banner & extension card */
+.ngp-hero {
+    background: linear-gradient(135deg, #f4f7fb 0%, #e7eff8 100%);
+    border-bottom: 1px solid #d5e0ec;
+    padding: 36px 0 34px;
+}
+
+.ngp-hero-eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 11px;
+    margin-bottom: 12px;
+    font-size: 12px;
+    font-weight: 600;
+    color: #2f567d;
+    background: #fff;
+    border: 1px solid #c5d5e6;
+    border-radius: 999px;
+}
+
+.ngp-hero-title {
+    font-size: clamp(1.65rem, 2.5vw, 2.2rem);
+    font-weight: 700;
+    color: #1b3a57;
+    line-height: 1.2;
+    margin: 0 0 12px;
+}
+
+.ngp-hero-lead {
+    font-size: 15.5px;
+    line-height: 1.55;
+    color: #475569;
+    margin: 0 0 20px;
+    max-width: 580px;
+}
+
+.ngp-hero-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 18px;
+}
+
+.ngp-hero-cta {
+    padding: 8px 18px;
+    font-weight: 600;
+}
+
+.ngp-hero-highlights {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px;
+    font-size: 12.5px;
+    color: #5a6577;
+}
+
+.ngp-hero-highlights span {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+}
+
+.ngp-hero-highlights i {
+    color: #2a8f7a;
+}
+
+.ngp-hero-art {
+    max-width: 100%;
+    height: auto;
+}
+
+.home-section-heading {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-size: 12px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: #64748b;
+}
+
+.home-section-heading::after {
+    content: "";
+    flex: 1 1 auto;
+    height: 1px;
+    background: #e2e8f0;
+}
+
+.extension-banner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 16px;
+    padding: 16px 20px;
+    background: #f8fafc;
+    border: 1px solid var(--ngp-slate-border, #cbd5e1);
+    border-left: 4px solid var(--ngp-primary, #3b6998);
+    border-radius: 10px;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+}
+
+.extension-banner-icon-wrap {
+    width: 42px;
+    height: 42px;
+    border-radius: 10px;
+    background: #eef3f8;
+    border: 1px solid #c5d5e6;
+    color: var(--ngp-primary, #3b6998);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 20px;
+    flex: none;
+}
+
+.extension-banner-text {
+    flex: 1 1 240px;
+    min-width: 0;
+}
+
+.extension-banner-text h3 {
+    margin: 0;
+    font-size: 15.5px;
+    font-weight: 700;
+    color: #1b3a57;
+}
+
+.extension-banner-text p {
+    margin: 3px 0 0;
+    font-size: 13px;
+    color: #475569;
+}
+
+.extension-banner-btn {
+    flex: none;
+    font-weight: 600;
+}

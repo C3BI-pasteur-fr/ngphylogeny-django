@@ -1,0 +1,152 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 460 250" width="460" height="250" role="img" aria-label="Multiple sequence alignment flowing into a phylogenetic tree">
+  <defs>
+    <linearGradient id="heroCardGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="100%" stop-color="#f8fafc"/>
+    </linearGradient>
+    <filter id="softShadow" x="-8%" y="-8%" width="116%" height="120%">
+      <feDropShadow dx="0" dy="4" stdDeviation="6" flood-color="#1b3a57" flood-opacity="0.08"/>
+    </filter>
+  </defs>
+
+  <!-- Subtle background decorative grid dots -->
+  <g fill="#cbd5e1" opacity="0.45">
+    <circle cx="16" cy="20" r="1.4"/><circle cx="36" cy="20" r="1.4"/><circle cx="56" cy="20" r="1.4"/>
+    <circle cx="16" cy="40" r="1.4"/><circle cx="36" cy="40" r="1.4"/><circle cx="56" cy="40" r="1.4"/>
+    <circle cx="404" cy="212" r="1.4"/><circle cx="424" cy="212" r="1.4"/><circle cx="444" cy="212" r="1.4"/>
+    <circle cx="404" cy="232" r="1.4"/><circle cx="424" cy="232" r="1.4"/><circle cx="444" cy="232" r="1.4"/>
+  </g>
+
+  <!-- Left card: Multiple Sequence Alignment -->
+  <g filter="url(#softShadow)">
+    <rect x="14" y="34" width="154" height="176" rx="10" fill="url(#heroCardGrad)" stroke="#cbd5e1" stroke-width="1.2"/>
+  </g>
+  <rect x="14" y="34" width="154" height="28" rx="10" fill="#eef3f8"/>
+  <rect x="14" y="50" width="154" height="12" fill="#eef3f8"/>
+  <line x1="14" y1="62" x2="168" y2="62" stroke="#dce4ee" stroke-width="1"/>
+  <circle cx="28" cy="48" r="3" fill="#3b6998"/>
+  <text x="38" y="51.5" font-family="system-ui, -apple-system, sans-serif" font-size="10" font-weight="700" fill="#2c3e50" letter-spacing="0.04em">SEQUENCES</text>
+
+  <!-- Conserved column highlights behind tracks -->
+  <rect x="44" y="72" width="18" height="124" rx="3" fill="#3b6998" opacity="0.10"/>
+  <rect x="88" y="72" width="22" height="124" rx="3" fill="#2a8f7a" opacity="0.11"/>
+  <rect x="132" y="72" width="16" height="124" rx="3" fill="#d98a3c" opacity="0.12"/>
+
+  <!-- Sequence rows (5 aligned tracks) -->
+  <!-- Row 1 -->
+  <circle cx="28" cy="84" r="3.2" fill="#3b6998"/>
+  <rect x="38" y="80" width="24" height="8" rx="2.5" fill="#3b6998"/>
+  <rect x="66" y="80" width="16" height="8" rx="2.5" fill="#cbd5e1"/>
+  <rect x="86" y="80" width="26" height="8" rx="2.5" fill="#2a8f7a"/>
+  <rect x="116" y="80" width="12" height="8" rx="2.5" fill="#cbd5e1"/>
+  <rect x="132" y="80" width="22" height="8" rx="2.5" fill="#d98a3c"/>
+
+  <!-- Row 2 -->
+  <circle cx="28" cy="108" r="3.2" fill="#3b6998"/>
+  <rect x="38" y="104" width="24" height="8" rx="2.5" fill="#3b6998"/>
+  <rect x="66" y="104" width="14" height="8" rx="2.5" fill="#94a3b8"/>
+  <rect x="86" y="104" width="26" height="8" rx="2.5" fill="#2a8f7a"/>
+  <line x1="116" y1="108" x2="128" y2="108" stroke="#94a3b8" stroke-width="1.8" stroke-dasharray="3 2"/>
+  <rect x="132" y="104" width="22" height="8" rx="2.5" fill="#d98a3c"/>
+
+  <!-- Row 3 -->
+  <circle cx="28" cy="132" r="3.2" fill="#2a8f7a"/>
+  <rect x="38" y="128" width="24" height="8" rx="2.5" fill="#3b6998"/>
+  <line x1="66" y1="132" x2="82" y2="132" stroke="#94a3b8" stroke-width="1.8" stroke-dasharray="3 2"/>
+  <rect x="86" y="128" width="26" height="8" rx="2.5" fill="#2a8f7a"/>
+  <rect x="116" y="128" width="12" height="8" rx="2.5" fill="#cbd5e1"/>
+  <rect x="132" y="128" width="22" height="8" rx="2.5" fill="#d98a3c"/>
+
+  <!-- Row 4 -->
+  <circle cx="28" cy="156" r="3.2" fill="#2a8f7a"/>
+  <rect x="38" y="152" width="24" height="8" rx="2.5" fill="#3b6998"/>
+  <rect x="66" y="152" width="16" height="8" rx="2.5" fill="#cbd5e1"/>
+  <rect x="86" y="152" width="26" height="8" rx="2.5" fill="#2a8f7a"/>
+  <rect x="116" y="152" width="12" height="8" rx="2.5" fill="#94a3b8"/>
+  <rect x="132" y="152" width="18" height="8" rx="2.5" fill="#d98a3c"/>
+
+  <!-- Row 5 -->
+  <circle cx="28" cy="180" r="3.2" fill="#d98a3c"/>
+  <rect x="38" y="176" width="20" height="8" rx="2.5" fill="#3b6998"/>
+  <rect x="66" y="176" width="16" height="8" rx="2.5" fill="#94a3b8"/>
+  <rect x="86" y="176" width="22" height="8" rx="2.5" fill="#2a8f7a"/>
+  <line x1="114" y1="180" x2="128" y2="180" stroke="#94a3b8" stroke-width="1.8" stroke-dasharray="3 2"/>
+  <rect x="132" y="176" width="22" height="8" rx="2.5" fill="#d98a3c"/>
+
+  <!-- Center flow connector -->
+  <g>
+    <line x1="173" y1="122" x2="205" y2="122" stroke="#3b6998" stroke-width="2.2" stroke-linecap="round" stroke-dasharray="4 3"/>
+    <circle cx="190" cy="122" r="11" fill="#3b6998"/>
+    <path d="M187.5 117.5 L193 122 L187.5 126.5" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+
+  <!-- Right card: Phylogenetic Tree -->
+  <g filter="url(#softShadow)">
+    <rect x="210" y="18" width="236" height="214" rx="10" fill="url(#heroCardGrad)" stroke="#cbd5e1" stroke-width="1.2"/>
+  </g>
+  <rect x="210" y="18" width="236" height="28" rx="10" fill="#eef3f8"/>
+  <rect x="210" y="34" width="236" height="12" fill="#eef3f8"/>
+  <line x1="210" y1="46" x2="446" y2="46" stroke="#dce4ee" stroke-width="1"/>
+  <circle cx="224" cy="32" r="3" fill="#2a8f7a"/>
+  <text x="234" y="35.5" font-family="system-ui, -apple-system, sans-serif" font-size="10" font-weight="700" fill="#2c3e50" letter-spacing="0.04em">PHYLOGENY</text>
+
+  <!-- Clade subtle highlight boxes -->
+  <rect x="314" y="56" width="120" height="50" rx="6" fill="#3b6998" opacity="0.06"/>
+  <rect x="304" y="114" width="130" height="50" rx="6" fill="#2a8f7a" opacity="0.07"/>
+
+  <!-- Tree branches -->
+  <g stroke="#2c3e50" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <!-- Root -->
+    <line x1="224" y1="138" x2="244" y2="138"/>
+    <!-- Main split -->
+    <path d="M244 96 V188"/>
+    <!-- Upper main clade -->
+    <line x1="244" y1="96" x2="274" y2="96"/>
+    <path d="M274 78 V138"/>
+    <!-- Clade 1 (steel blue) -->
+    <line x1="274" y1="78" x2="322" y2="78"/>
+    <path d="M322 68 V92"/>
+    <line x1="322" y1="68" x2="380" y2="68"/>
+    <line x1="322" y1="92" x2="368" y2="92"/>
+    <!-- Clade 2 (teal) -->
+    <line x1="274" y1="138" x2="312" y2="138"/>
+    <path d="M312 126 V152"/>
+    <line x1="312" y1="126" x2="374" y2="126"/>
+    <line x1="312" y1="152" x2="358" y2="152"/>
+    <!-- Outgroup (ochre) -->
+    <line x1="244" y1="188" x2="366" y2="188"/>
+  </g>
+
+  <!-- Internal support dots + crisp support labels -->
+  <circle cx="244" cy="138" r="3" fill="#2a8f7a"/>
+  <circle cx="274" cy="96" r="3" fill="#2a8f7a"/>
+  <text x="279" y="92" font-family="system-ui, -apple-system, sans-serif" font-size="9" font-weight="700" fill="#217362">99</text>
+  <circle cx="322" cy="78" r="3" fill="#2a8f7a"/>
+  <text x="327" y="75" font-family="system-ui, -apple-system, sans-serif" font-size="9" font-weight="700" fill="#217362">96</text>
+  <circle cx="312" cy="138" r="3" fill="#d98a3c"/>
+  <text x="317" y="135" font-family="system-ui, -apple-system, sans-serif" font-size="9" font-weight="700" fill="#b86d1f">84</text>
+
+  <!-- Leaf tips & abstract taxon label bars -->
+  <circle cx="381" cy="68" r="3.6" fill="#3b6998"/>
+  <rect x="390" y="65" width="36" height="6" rx="3" fill="#3b6998" opacity="0.45"/>
+
+  <circle cx="369" cy="92" r="3.6" fill="#3b6998"/>
+  <rect x="378" y="89" width="44" height="6" rx="3" fill="#3b6998" opacity="0.35"/>
+
+  <circle cx="375" cy="126" r="3.6" fill="#2a8f7a"/>
+  <rect x="384" y="123" width="40" height="6" rx="3" fill="#2a8f7a" opacity="0.45"/>
+
+  <circle cx="359" cy="152" r="3.6" fill="#2a8f7a"/>
+  <rect x="368" y="149" width="48" height="6" rx="3" fill="#2a8f7a" opacity="0.35"/>
+
+  <circle cx="367" cy="188" r="3.6" fill="#d98a3c"/>
+  <rect x="376" y="185" width="42" height="6" rx="3" fill="#d98a3c" opacity="0.50"/>
+
+  <!-- Mini scale bar at bottom left of tree card -->
+  <g>
+    <line x1="226" y1="215" x2="266" y2="215" stroke="#64748b" stroke-width="1.5" stroke-linecap="round"/>
+    <line x1="226" y1="212" x2="226" y2="217" stroke="#64748b" stroke-width="1.5"/>
+    <line x1="266" y1="212" x2="266" y2="217" stroke="#64748b" stroke-width="1.5"/>
+    <text x="246" y="210" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="8.5" font-weight="600" fill="#64748b">0.1</text>
+  </g>
+</svg>
