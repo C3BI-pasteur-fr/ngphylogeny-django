@@ -5306,7 +5306,7 @@ and `templates/blast/result.html`) onto a single shared engine (`83a72a3`,
      `_combinedNodeStyler` enforces `options['font-size']` directly on tip
      `<text>` nodes (and 85% on internal support labels) at the end of `drawNode()`.
 
-### Home page, documentation & UI polish (2026-12-04, `cc481bc`..`a251138`)
+### Home page, documentation & UI polish (2026-12-04, `cc481bc`..`71d3614`)
 
 - **Home page redesign & ribbon removal** (`cc481bc`, `19a0e94`):
   - Replaced the legacy dark-photo hero on `templates/home.html` with a light
@@ -5339,5 +5339,26 @@ and `templates/blast/result.html`) onto a single shared engine (`83a72a3`,
     `{% if not object.finished %}`: Bootstrap 5's `.d-flex` (`display: flex
     !important`) previously overrode jQuery's `$('#info-refresh').hide()`,
     leaving the "still running" banner visible on finished BLAST results.
+- **Workspace history page job metadata & unified section cards** (`40d2b59`,
+  `71d3614`):
+  - Added `_parse_galaxy_timestamp()` and `build_history_run_info(wsph, now=None)`
+    in `workspace/views.py`, passed as `run_info` by `HistoryDetailView` (zero
+    extra Galaxy API calls; uses DB fields + already-parsed `history_info` /
+    `history_content` with Galaxy `create_time`/`update_time` duration on
+    finished runs and live elapsed runtime while running).
+  - Rendered the **Job information** card (`#history-run-info`) right above
+    citations in `templates/workspace/include/history_contents_provenance_ajax.html`,
+    with a 1s elapsed-runtime ticker and `MutationObserver` on
+    `#history-refreshable-region` that keeps status pill and step counts in sync
+    across 10s polls and freezes runtime on completion.
+  - Refactored **References of tools to cite** (`#history-citations-card`,
+    BibTeX / Plain text header buttons, scoped `.history-section-card` override
+    replacing legacy `biblio.css` vertical timeline circles without affecting
+    other pages), **Reproducibility** (`#history-reproducibility-card`,
+    `RO-Crate 1.2` badge + Export CTA), and **Files stored in session**
+    (`#history-session-files-card`, count badge, `.history-table`, empty state)
+    into the same `.history-section-card` layout.
+  - Added `HistoryRunInfoTest` in `workspace/tests.py` (`132/132` workspace
+    tests passing, `flake8` clean).
 - **Note on temporary IFB Cloud fallback**: shut down on 2026-12-04 after
   `ngphylogeny.fr` (Kubernetes `ngphylogenyfr-prod`) was back serving traffic.
