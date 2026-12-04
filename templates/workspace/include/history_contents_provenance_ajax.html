@@ -110,6 +110,66 @@
       margin-top: 0;
     }
   }
+  .history-run-info-card {
+    border: none;
+    border-radius: 10px;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, .06), 0 1px 12px rgba(0, 0, 0, .04);
+    margin-top: 0;
+    margin-bottom: 24px;
+    overflow: hidden;
+  }
+  .history-run-info-card .card-header {
+    background: #fafbfc;
+    border-bottom: 1px solid #e9ecf1;
+    padding: 10px 20px;
+    font-size: 12.5px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: .04em;
+    color: #5a6577;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .history-run-info-card .card-header .bi {
+    color: #446cb3;
+    font-size: 14px;
+  }
+  .history-run-info-card .card-body {
+    padding: 16px 20px;
+  }
+  .run-info-label {
+    display: block;
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: .04em;
+    color: #8a94a6;
+    margin-bottom: 4px;
+  }
+  .run-info-label .bi {
+    color: #446cb3;
+    margin-right: 4px;
+    font-size: 11px;
+  }
+  .run-info-value {
+    font-size: 13.5px;
+    font-weight: 600;
+    color: #2c3e50;
+    font-variant-numeric: tabular-nums;
+  }
+  .run-info-sub {
+    font-size: 12px;
+    font-weight: 400;
+    color: #6b7280;
+  }
+  .run-info-value code {
+    color: #2c3e50;
+    background: #f1f5f9;
+    padding: 2px 7px;
+    border-radius: 5px;
+    font-size: 12.5px;
+  }
 </style>
 {% endblock %}
 <script  type="text/javascript">
@@ -306,6 +366,190 @@
   {% include "workspace/include/history_contents_refreshable.html" %}
 </div>
 <div id="history-refreshable-staging" style="display:none;"></div>
+{% if run_info %}
+<div id="history-run-info" class="card history-run-info-card">
+  <div class="card-header">
+    <i class="bi bi-info-circle-fill"></i>
+    <span>Job information</span>
+  </div>
+  <div class="card-body">
+    <div class="row g-3">
+      <div class="col-6 col-md-3">
+        <span class="run-info-label"><i class="bi bi-activity"></i> Status</span>
+        <div class="run-info-value">
+          <span id="run-info-status" class="status-pill status-pill-{{ run_info.status_key }}">
+            <span class="dot"></span><span id="run-info-status-text">{{ run_info.status_label }}</span>
+          </span>
+        </div>
+      </div>
+      <div class="col-6 col-md-3">
+        <span class="run-info-label"><i class="bi bi-diagram-2"></i> Type</span>
+        <div class="run-info-value">
+          {{ run_info.type_label }}
+          {% if run_info.workflow_detail %}
+          <div class="run-info-sub">{{ run_info.workflow_detail }}</div>
+          {% endif %}
+        </div>
+      </div>
+      <div class="col-6 col-md-3">
+        <span class="run-info-label"><i class="bi bi-layers"></i> Steps</span>
+        <div id="run-info-steps" class="run-info-value">
+          {% if run_info.steps_total %}
+            {{ run_info.steps_done }} / {{ run_info.steps_total }} done
+            {% if run_info.steps_error %}
+              <span class="run-info-sub">&middot; {{ run_info.steps_error }} error</span>
+            {% elif run_info.steps_running %}
+              <span class="run-info-sub">&middot; {{ run_info.steps_running }} running</span>
+            {% endif %}
+          {% elif run_info.deleted %}
+            &mdash;
+          {% else %}
+            <span class="run-info-sub">Initializing&hellip;</span>
+          {% endif %}
+        </div>
+      </div>
+      <div class="col-6 col-md-3">
+        <span class="run-info-label"><i class="bi bi-hash"></i> History ID</span>
+        <div class="run-info-value"><code>{{ run_info.history_id }}</code></div>
+      </div>
+      <div class="col-6 col-md-3">
+        <span class="run-info-label"><i class="bi bi-calendar-event"></i> Submitted</span>
+        <div class="run-info-value">
+          {% if run_info.submitted_at %}
+            {{ run_info.submitted_at|date:"Y-m-d H:i:s" }} <span class="run-info-sub">UTC</span>
+          {% else %}
+            &mdash;
+          {% endif %}
+        </div>
+      </div>
+      <div class="col-6 col-md-3">
+        <span class="run-info-label"><i class="bi bi-check2-circle"></i> Finished</span>
+        <div id="run-info-finished" class="run-info-value">
+          {% if run_info.finished_at %}
+            {{ run_info.finished_at|date:"Y-m-d H:i:s" }} <span class="run-info-sub">UTC</span>
+          {% elif not run_info.finished and not run_info.deleted %}
+            <span class="run-info-sub">In progress</span>
+          {% else %}
+            &mdash;
+          {% endif %}
+        </div>
+      </div>
+      <div class="col-6 col-md-3">
+        <span class="run-info-label"><i class="bi bi-stopwatch"></i> Runtime</span>
+        <div id="run-info-runtime" class="run-info-value"
+             {% if not run_info.finished and not run_info.deleted and run_info.started_epoch %}data-started-epoch="{{ run_info.started_epoch }}"{% endif %}>
+          {% if run_info.runtime_str %}
+            {{ run_info.runtime_str }}
+          {% else %}
+            &mdash;
+          {% endif %}
+        </div>
+      </div>
+      <div class="col-6 col-md-3">
+        <span class="run-info-label"><i class="bi bi-hourglass-split"></i> Retention</span>
+        <div class="run-info-value">
+          {% if run_info.deleted %}
+            <span class="run-info-sub">Purged</span>
+          {% elif run_info.has_retention %}
+            {{ run_info.days_until_deletion }} day{{ run_info.days_until_deletion|pluralize }} left
+            <div class="run-info-sub">Kept {{ run_info.retention_days }} days</div>
+          {% else %}
+            &mdash;
+          {% endif %}
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% if not run_info.finished and not run_info.deleted %}
+<script>
+  (function () {
+    function formatDuration(totalSec) {
+      totalSec = Math.max(0, Math.floor(totalSec));
+      var days = Math.floor(totalSec / 86400);
+      var rem = totalSec % 86400;
+      var h = Math.floor(rem / 3600);
+      var m = Math.floor((rem % 3600) / 60);
+      var s = rem % 60;
+      var hhmmss = h + ':' + (m < 10 ? '0' : '') + m + ':' + (s < 10 ? '0' : '') + s;
+      if (days === 1) return '1 day, ' + hhmmss;
+      if (days > 1) return days + ' days, ' + hhmmss;
+      return hhmmss;
+    }
+
+    var runtimeEl = document.getElementById('run-info-runtime');
+    var startedEpoch = runtimeEl ? parseInt(runtimeEl.getAttribute('data-started-epoch'), 10) : NaN;
+    var runtimeTimer = null;
+    if (runtimeEl && !isNaN(startedEpoch)) {
+      runtimeTimer = setInterval(function () {
+        var nowSec = Math.floor(Date.now() / 1000);
+        runtimeEl.textContent = formatDuration(nowSec - startedEpoch);
+      }, 1000);
+    }
+
+    var region = document.getElementById('history-refreshable-region');
+    if (region && typeof MutationObserver !== 'undefined') {
+      var observer = new MutationObserver(function () {
+        var table = region.querySelector('#myTable');
+        if (!table) return;
+        var okCount = table.querySelectorAll('.status-pill-ok').length;
+        var runCount = table.querySelectorAll('.status-pill-running').length;
+        var pendCount = table.querySelectorAll('.status-pill-pending').length;
+        var errCount = table.querySelectorAll('.status-pill-error').length;
+        var total = okCount + runCount + pendCount + errCount;
+        if (!total) return;
+
+        var stepsEl = document.getElementById('run-info-steps');
+        if (stepsEl) {
+          var suffix = '';
+          if (errCount > 0) suffix = ' <span class="run-info-sub">&middot; ' + errCount + ' error</span>';
+          else if (runCount > 0) suffix = ' <span class="run-info-sub">&middot; ' + runCount + ' running</span>';
+          stepsEl.innerHTML = okCount + ' / ' + total + ' done' + suffix;
+        }
+
+        var statusPill = document.getElementById('run-info-status');
+        var statusText = document.getElementById('run-info-status-text');
+        var finishedEl = document.getElementById('run-info-finished');
+        if (statusPill && statusText) {
+          statusPill.className = 'status-pill';
+          var isDone = false;
+          if (errCount > 0) {
+            statusPill.classList.add('status-pill-error');
+            statusText.textContent = 'Error';
+            isDone = true;
+          } else if (runCount === 0 && pendCount === 0) {
+            statusPill.classList.add('status-pill-ok');
+            statusText.textContent = 'Done';
+            isDone = true;
+          } else if (runCount > 0) {
+            statusPill.classList.add('status-pill-running');
+            statusText.textContent = 'Running';
+          } else {
+            statusPill.classList.add('status-pill-pending');
+            statusText.textContent = 'Waiting';
+          }
+          if (isDone) {
+            if (runtimeTimer) {
+              clearInterval(runtimeTimer);
+              runtimeTimer = null;
+            }
+            if (finishedEl && finishedEl.textContent.indexOf('In progress') !== -1) {
+              var d = new Date();
+              var pad = function (n) { return (n < 10 ? '0' : '') + n; };
+              finishedEl.innerHTML =
+                d.getUTCFullYear() + '-' + pad(d.getUTCMonth() + 1) + '-' + pad(d.getUTCDate()) + ' ' +
+                pad(d.getUTCHours()) + ':' + pad(d.getUTCMinutes()) + ':' + pad(d.getUTCSeconds()) +
+                ' <span class="run-info-sub">UTC</span>';
+            }
+          }
+        }
+      });
+      observer.observe(region, {childList: true});
+    }
+  })();
+</script>
+{% endif %}
+{% endif %}
 <h4>References of tools to cite</h4>
 <a class="badge text-bg-success" href="{% url 'get_dataset_citations_bibtex' object.history_info.id %}" target="_blank">bibTeX</a> <a class="badge text-bg-info text-dark" href="{% url 'get_dataset_citations_txt' object.history_info.id %}" target="_blank">txt</a>
 <article id="publications" class="list">

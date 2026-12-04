@@ -1,5 +1,5 @@
 from __future__ import unicode_literals
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone as dt_timezone
 import io
 import json
 import zipfile
@@ -82,6 +82,127 @@ def daily_report_view(request):
 def _whole_second_runtime(now, started):
     """Drop sub-second microseconds so timedelta.__str__() prints HH:MM:SS."""
     return timedelta(seconds=max(0, round((now - started).total_seconds())))
+
+
+def _parse_galaxy_timestamp(raw):
+    """Parse a Galaxy ISO-8601 UTC timestamp string into an aware UTC datetime."""
+    if not raw or not isinstance(raw, str):
+        return None
+    text = raw.strip()
+    if not text:
+        return None
+    if text.endswith('Z'):
+        text = text[:-1] + '+00:00'
+    try:
+        dt = datetime.fromisoformat(text)
+    except ValueError:
+        return None
+    if timezone.is_naive(dt):
+        dt = dt.replace(tzinfo=dt_timezone.utc)
+    else:
+        dt = dt.astimezone(dt_timezone.utc)
+    return dt
+
+
+def build_history_run_info(wsph, now=None):
+    """
+    Build the run-metadata summary dict displayed at the bottom of
+    /workspace/history/<id> (submit time, finish time, runtime, status,
+    workflow type/name, step counts, retention, and history id) —
+    reusing the same fields and runtime calculation as running_jobs_view
+    with no extra Galaxy API calls.
+    """
+    if now is None:
+        now = timezone.now()
+
+    content = wsph.history_content
+    if content is None:
+        content = _parse_history_json(wsph.history_content_json, [])
+    steps = [f for f in content if isinstance(f, dict)] if isinstance(content, list) else []
+    steps_total = len(steps)
+    steps_done = sum(1 for f in steps if 'ok' in (f.get('state') or ''))
+    steps_running = sum(1 for f in steps if 'running' in (f.get('state') or ''))
+    steps_waiting = sum(
+        1 for f in steps
+        if any(s in (f.get('state') or '') for s in ('new', 'queued')))
+    steps_error = sum(1 for f in steps if 'error' in (f.get('state') or ''))
+
+    info = wsph.history_info
+    if info is None:
+        info = _parse_history_json(wsph.history_info_json, {})
+    if not isinstance(info, dict):
+        info = {}
+
+    submitted_at = wsph.created_date
+    galaxy_started_at = _parse_galaxy_timestamp(info.get('create_time'))
+    finished_at = (
+        _parse_galaxy_timestamp(info.get('update_time'))
+        if wsph.finished else None)
+
+    if wsph.deleted:
+        runtime = None
+    elif wsph.finished:
+        start_ref = galaxy_started_at or submitted_at
+        if finished_at and start_ref and finished_at >= start_ref:
+            runtime = _whole_second_runtime(finished_at, start_ref)
+        else:
+            runtime = None
+    elif submitted_at:
+        runtime = _whole_second_runtime(now, submitted_at)
+    else:
+        runtime = None
+
+    if wsph.deleted:
+        status_key = 'pending'
+        status_label = 'Purged'
+    elif steps_error > 0:
+        status_key = 'error'
+        status_label = 'Error'
+    elif wsph.finished:
+        status_key = 'ok'
+        status_label = 'Done'
+    elif steps_running > 0:
+        status_key = 'running'
+        status_label = 'Running'
+    else:
+        status_key = 'pending'
+        status_label = 'Waiting'
+
+    type_label = wsph.type_label
+    workflow_detail = ''
+    try:
+        wf = wsph.workflow
+    except Exception:
+        wf = None
+    if wf and wf.name:
+        workflow_detail = wf.name
+    elif wsph.workflow_steps:
+        workflow_detail = wsph.workflow_steps
+    if workflow_detail == type_label:
+        workflow_detail = ''
+
+    return {
+        'history_id': wsph.history,
+        'status_key': status_key,
+        'status_label': status_label,
+        'type_label': type_label,
+        'workflow_detail': workflow_detail,
+        'submitted_at': submitted_at,
+        'started_epoch': int(submitted_at.timestamp()) if submitted_at else None,
+        'finished_at': finished_at,
+        'runtime': runtime,
+        'runtime_str': str(runtime) if runtime is not None else '',
+        'finished': bool(wsph.finished),
+        'deleted': bool(wsph.deleted),
+        'steps_total': steps_total,
+        'steps_done': steps_done,
+        'steps_running': steps_running,
+        'steps_waiting': steps_waiting,
+        'steps_error': steps_error,
+        'has_retention': submitted_at is not None,
+        'days_until_deletion': wsph.days_until_deletion if submitted_at else None,
+        'retention_days': wsph.RETENTION_DAYS,
+    }
 
 
 @staff_member_required
@@ -532,6 +653,11 @@ class HistoryDetailView(WorkspaceHistoryObjectMixin, DetailView):
         Display Galaxy like history information
     """
     template_name = 'workspace/history.html'
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context['run_info'] = build_history_run_info(self.object)
+        return context
 
 
 @method_decorator(connection_galaxy, name="dispatch")

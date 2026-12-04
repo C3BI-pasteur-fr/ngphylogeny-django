@@ -34,7 +34,8 @@ from workspace.tasks import (LOCK_EXPIRE_SHORT, LOCK_EXPIRE_WAITING,
                               launchmonitorworkspaces, send_daily_report,
                               updateworkspacestatus)
 from workspace.rocrate import build_rocrate_metadata
-from workspace.views import (PERMALINK_SALT, build_citations, delete_history,
+from workspace.views import (PERMALINK_SALT, build_citations,
+                             build_history_run_info, delete_history,
                              resolve_dataset_tools)
 
 
@@ -2741,3 +2742,143 @@ class GalaxyLoadTest(TestCase):
             gi, self.server, 'hist1', ['d1'])
         self.assertEqual(dataset_tool_ids, {})
         gi.histories.show_dataset_provenance.assert_not_called()
+
+
+class HistoryRunInfoTest(TestCase):
+    """
+    Tests for build_history_run_info() and the bottom Job information card
+    rendered on /workspace/history/<id>.
+    """
+
+    def setUp(self):
+        with patch('galaxy.models.requests.get',
+                   return_value=Mock(status_code=200,
+                                      json=lambda: {'version_major': '25.1'})):
+            self.server = Server.objects.create(
+                url='http://fake-galaxy.example.org', current=True)
+        user = User.objects.create_user('runinfo-admin')
+        GalaxyUser.objects.create(
+            user=user, galaxy_server=self.server, api_key='fakekey',
+            anonymous=True)
+
+    def test_running_history_reports_elapsed_runtime_and_step_counts(self):
+        h = WorkspaceHistory.objects.create(
+            history='hist-run', name='Running analysis', email='',
+            monitored=True, finished=False, deleted=False,
+            source_ip='127.0.0.1', workflow_category='OneClick',
+            workflow_steps='MAFFT.BMGE.PhyML', galaxy_server=self.server,
+            history_content_json=json.dumps([
+                {'id': 'd1', 'hid': 1, 'name': 'in.fa', 'state': 'ok'},
+                {'id': 'd2', 'hid': 2, 'name': 'aln.fa', 'state': 'running'},
+                {'id': 'd3', 'hid': 3, 'name': 'tree.nwk', 'state': 'queued'},
+            ]),
+            history_info_json=json.dumps({'id': 'hist-run'}))
+        started = datetime(2026, 12, 4, 10, 0, 0, tzinfo=dt_timezone.utc)
+        WorkspaceHistory.objects.filter(pk=h.pk).update(created_date=started)
+        h.refresh_from_db()
+
+        now = datetime(2026, 12, 4, 10, 5, 12, tzinfo=dt_timezone.utc)
+        info = build_history_run_info(h, now=now)
+
+        self.assertEqual(info['status_key'], 'running')
+        self.assertEqual(info['status_label'], 'Running')
+        self.assertEqual(info['type_label'], h.type_label)
+        self.assertEqual(info['workflow_detail'], 'MAFFT.BMGE.PhyML')
+        self.assertEqual(info['steps_done'], 1)
+        self.assertEqual(info['steps_running'], 1)
+        self.assertEqual(info['steps_waiting'], 1)
+        self.assertEqual(info['steps_total'], 3)
+        self.assertIsNone(info['finished_at'])
+        self.assertEqual(info['runtime'], timedelta(minutes=5, seconds=12))
+        self.assertEqual(info['runtime_str'], '0:05:12')
+
+    def test_finished_history_computes_duration_from_galaxy_timestamps(self):
+        wf = Workflow.objects.create(
+            galaxy_server=self.server, id_galaxy='wf-done',
+            name='PhyML+SMS OneClick', category='duplicated',
+            description='PhyML+SMS', slug='wf-done-copy')
+        h = WorkspaceHistory.objects.create(
+            history='hist-done', name='Finished analysis', email='',
+            monitored=True, finished=True, deleted=False,
+            source_ip='127.0.0.1', workflow_category='OneClick',
+            workflow=wf, galaxy_server=self.server,
+            history_content_json=json.dumps([
+                {'id': 'd1', 'hid': 1, 'name': 'in.fa', 'state': 'ok'},
+                {'id': 'd2', 'hid': 2, 'name': 'tree.nwk', 'state': 'ok'},
+            ]),
+            history_info_json=json.dumps({
+                'id': 'hist-done',
+                'create_time': '2026-12-04T10:00:00.000000',
+                'update_time': '2026-12-04T10:03:45.000000',
+            }))
+
+        info = build_history_run_info(h)
+        self.assertEqual(info['status_key'], 'ok')
+        self.assertEqual(info['status_label'], 'Done')
+        self.assertEqual(info['workflow_detail'], 'PhyML+SMS OneClick')
+        self.assertEqual(
+            info['finished_at'],
+            datetime(2026, 12, 4, 10, 3, 45, tzinfo=dt_timezone.utc))
+        self.assertEqual(info['runtime'], timedelta(minutes=3, seconds=45))
+
+    def test_error_and_purged_histories_degrade_cleanly(self):
+        err_h = WorkspaceHistory.objects.create(
+            history='hist-err', name='Failed', email='',
+            monitored=True, finished=True, deleted=False,
+            source_ip='127.0.0.1', workflow_category='Tool',
+            workflow_steps='PhyML', galaxy_server=self.server,
+            history_content_json=json.dumps([
+                {'id': 'd1', 'hid': 1, 'name': 'in.fa', 'state': 'ok'},
+                {'id': 'd2', 'hid': 2, 'name': 'tree.nwk', 'state': 'error'},
+            ]),
+            history_info_json=json.dumps({'id': 'hist-err'}))
+        err_info = build_history_run_info(err_h)
+        self.assertEqual(err_info['status_key'], 'error')
+        self.assertEqual(err_info['status_label'], 'Error')
+        self.assertEqual(err_info['steps_error'], 1)
+        self.assertIsNone(err_info['runtime'])
+
+        purged_h = WorkspaceHistory.objects.create(
+            history='hist-purged', name='Old', email='',
+            monitored=True, finished=True, deleted=True,
+            source_ip='127.0.0.1', workflow_category='OneClick',
+            galaxy_server=self.server,
+            history_content_json='', history_info_json='')
+        purged_info = build_history_run_info(purged_h)
+        self.assertEqual(purged_info['status_label'], 'Purged')
+        self.assertIsNone(purged_info['runtime'])
+        self.assertEqual(purged_info['steps_total'], 0)
+
+    def test_history_detail_view_renders_job_information_card(self):
+        WorkspaceHistory.objects.create(
+            history='hist-view', name='Card check', email='',
+            monitored=True, finished=True, deleted=False,
+            source_ip='127.0.0.1', workflow_category='OneClick',
+            workflow_steps='MAFFT.BMGE.FastTree', galaxy_server=self.server,
+            history_content_json=json.dumps([
+                {'id': 'd1', 'hid': 1, 'name': 'in.fa', 'state': 'ok',
+                 'visible': True, 'extension': 'fasta'},
+                {'id': 'd2', 'hid': 2, 'name': 'tree.nwk', 'state': 'ok',
+                 'visible': True, 'extension': 'nwk'},
+            ]),
+            history_info_json=json.dumps({
+                'id': 'hist-view',
+                'create_time': '2026-12-04T11:00:00.000000',
+                'update_time': '2026-12-04T11:02:30.000000',
+            }))
+        with patch('bioblend.galaxy.histories.HistoryClient.show_dataset_provenance',
+                   return_value={'tool_id': 'mafft'}), \
+             patch('workspace.views.updateworkspacestatus.delay'):
+            response = self.client.get(
+                reverse('history_detail', kwargs={'history_id': 'hist-view'}))
+        self.assertEqual(response.status_code, 200)
+        html = response.content.decode()
+        self.assertIn('id="history-run-info"', html)
+        self.assertIn('Job information', html)
+        self.assertLess(
+            html.index('id="history-run-info"'),
+            html.index('<h4>References of tools to cite</h4>'))
+        self.assertIn('2026-12-04 11:02:30', html)
+        self.assertIn('0:02:30', html)
+        self.assertIn('2 / 2 done', html)
+        self.assertIn('hist-view', html)
