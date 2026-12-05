@@ -1,72 +1,39 @@
 {% extends "display.html" %}
 {% load static %}
 {% block stylesheet %}
-<link rel="stylesheet" type="text/css" href="{% static 'css/biblio.css' %}"/>
-<script src="{% static 'biojs/msa.min.gz.js' %}"></script>
+<link rel="stylesheet" type="text/css" href="{% static 'css/msa_viewer.css' %}"/>
+<script src="{% static 'js/msa_viewer.js' %}"></script>
 {% endblock %}
 {% block content %}
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+  <h3 class="mb-0" style="color:#1b3a57;font-weight:700;">
+    <i class="bi bi-text-left me-2 text-primary"></i>Multiple Sequence Alignment Viewer
+  </h3>
+  <span class="text-muted small">Scroll to explore &middot; Hover residues for conservation &middot; Click overview bar to jump</span>
+</div>
+<div id="content-main">
+  <div class="p-4 text-center text-muted border rounded bg-light">
+    <i class="bi bi-arrow-clockwise spin me-1"></i> Loading alignment...
+  </div>
+</div>
 <script>
-        $(document).ready(function () {
-            $.ajax({
-                url: document.URL,
-                success: function (data) {
-                    var seqs = msa.io.fasta.parse(data);
-                    var opts = {
-                        el: document.getElementById("content-main"),
-                        vis: {
-                            seqlogo: true,
-                            conserv: true,
-                            overviewbox: true,
-                            leftHeader: true,
-                        },
-                        // smaller menu for JSBin
-                        menu: "small",
-                        bootstrapMenu: true,
-                        seqs: seqs,
-                        zoomer: {
-                            // general
-                            alignmentWidth: "auto",
-                            alignmentHeight: 225,
-                            columnWidth: 15,
-                            rowHeight: 15,
-
-                            // overview box
-                            overviewboxPaddingTop: "20px",
-
-                        }
-                    };
-                    var m = new msa.msa(opts);
-                    m.render();
-                }
-            });
-        });
-
+  $(document).ready(function () {
+    $.ajax({
+      url: document.URL,
+      dataType: 'text',
+      success: function (data) {
+        var root = document.getElementById('content-main');
+        if (!data || !data.trim()) {
+          root.innerHTML = '<div class="alert alert-warning mb-0">Empty alignment file.</div>';
+          return;
+        }
+        window.ngpMsaViewer = new window.NGPMSAViewer(root, data);
+      },
+      error: function () {
+        document.getElementById('content-main').innerHTML =
+          '<div class="alert alert-danger mb-0">Unable to load alignment data.</div>';
+      }
+    });
+  });
 </script>
-<div class="h3">Multiple Sequence Alignment Viewer - the MSAViewer - a BioJS component.</div>
-<br>
-<div class="row">
-    <div id="content-main"><i class="bi bi-arrow-clockwise spin"></i>"Run with JS"</div>
-</div>
-<br>
-<div class="row">
-    <hr>
-    <article id="publications" class="list">
-        <ul id="pub-container" class="pubs">
-            <li>
-                <a target="_blank" href="https://doi.org/10.1093/bioinformatics/btw474">
-                    <div class="pub-date">
-                        2016
-                    </div>
-                    <div class="pub-content clear">
-                        <span class="pub-author-list">Guy Yachdav, Sebastian Wilzbach, Benedikt Rauscher, Robert Sheridan, Ian Sillitoe, James Procter, Suzanna Lewis, Burkhard Rost, Tatyana Goldberg</span>
-                        <span class="pub-title">MSAViewer: interactive JavaScript visualization of multiple sequence alignments. </span>
-                        <span class="pub-journal-name"> Bioinformatics, Volume 32, Issue 22, 15 November 2016, Pages 3501–3503.</span>
-                    </div>
-                </a>
-            </li>
-
-        </ul>
-    </article>
-</div>
 {% endblock %}
-

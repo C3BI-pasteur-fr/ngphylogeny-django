@@ -545,6 +545,8 @@ class DisplayViewsAjaxDetectionTest(TestCase):
                    return_value={'history_id': 'hist1'}):
             response = self.client.get('/data/displaymsa/ff5476bcf6c921fa')
         self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'NGPMSAViewer')
+        self.assertContains(response, 'msa_viewer.js')
 
 
 class RemoveFileFromSessionTest(TestCase):
@@ -699,3 +701,119 @@ class TreeVisualizationTest(TestCase):
         # punctuation.
         self.assertIn('(A:0.1,(B:0.2,C:0.3):0.15)', content)
         self.assertNotIn("b'(A:0.1", content)
+
+
+class SequenceFetchTest(TestCase):
+    """
+    Tests for data/seqfetch.py and the JSON fetcher endpoints
+    (/data/fetch/accession, /data/fetch/orthodb/search, /data/fetch/orthodb/fasta).
+    """
+
+    def setUp(self):
+        from django.core.cache import cache
+        cache.clear()
+
+    def test_fetch_accessions_routes_uniprot_and_ncbi_and_reports_invalid(self):
+        from data.seqfetch import fetch_accessions
+
+        def fake_get(url, params=None, timeout=12):
+            resp = Mock()
+            if 'rest.uniprot.org/uniprotkb/P69905.fasta' in url:
+                resp.status_code = 200
+                resp.text = '>sp|P69905|HBA_HUMAN Hemoglobin\nMVLSPADKTNVK\n'
+            elif 'eutils.ncbi.nlm.nih.gov' in url and params.get('id') == 'NM_000518.5' and params.get('db') == 'nuccore':
+                resp.status_code = 200
+                resp.text = '>NM_000518.5 Homo sapiens HBB\nACATTTGCTTCTGACACAAC\n'
+            else:
+                resp.status_code = 404
+                resp.text = ''
+            return resp
+
+        with patch('data.seqfetch._http_get', side_effect=fake_get):
+            res = fetch_accessions('P69905, NM_000518.5\nINVALID!! MISSING999')
+
+        self.assertEqual(res['fetched'], ['P69905', 'NM_000518.5'])
+        self.assertEqual(res['not_found'], ['INVALID!!', 'MISSING999'])
+        self.assertIn('>sp|P69905|HBA_HUMAN', res['fasta'])
+        self.assertIn('>NM_000518.5', res['fasta'])
+
+    def test_search_orthodb_groups_resolves_taxonomy_and_returns_groups(self):
+        from data.seqfetch import search_orthodb_groups
+
+        def fake_get(url, params=None, timeout=12):
+            resp = Mock(status_code=200)
+            if 'orthodb.org/current/taxonomy' in url:
+                resp.json.return_value = {'data': [{'id': '9443', 'name': 'Primates'}]}
+            elif 'orthodb.org/current/search' in url:
+                self.assertEqual(params.get('level'), '9443')
+                resp.json.return_value = {
+                    'bigdata': [
+                        {
+                            'id': '1234at9443',
+                            'name': 'TP53 tumor protein',
+                            'level_name': 'Primates',
+                            'phyletic_profile': {'species_count': 24, 'gene_count': 26},
+                        }
+                    ]
+                }
+            else:
+                resp.status_code = 404
+                resp.json.return_value = {}
+            return resp
+
+        with patch('data.seqfetch._http_get', side_effect=fake_get):
+            res = search_orthodb_groups('TP53', level='Primates')
+
+        self.assertEqual(res['error'], '')
+        self.assertEqual(res['resolved_level'], 'Primates')
+        self.assertEqual(len(res['groups']), 1)
+        self.assertEqual(res['groups'][0]['id'], '1234at9443')
+        self.assertEqual(res['groups'][0]['species_count'], 24)
+
+    def test_parse_orthodb_fasta_deduplicates_species_and_sanitizes_headers(self):
+        from data.seqfetch import parse_orthodb_fasta
+
+        raw = (
+            '>9606_0:00123 {"organism_name":"Homo sapiens (human)","organism_taxid":9606}\n'
+            'MVLSPADKTN\n'
+            '>9606_0:00124 {"organism_name":"Homo sapiens (human)","organism_taxid":9606}\n'
+            'MVLSPADKTA\n'
+            '>9598_0:00010 {"organism_name":"Pan troglodytes","organism_taxid":9598}\n'
+            'MVLSPADKTN\n'
+        )
+        res = parse_orthodb_fasta(raw, one_per_species=True, max_seqs=10)
+        self.assertEqual(res['count'], 2)
+        self.assertEqual(res['total_in_group'], 3)
+        self.assertIn('>Homo_sapiens_human_9606_0_00123\n', res['fasta'])
+        self.assertIn('>Pan_troglodytes_9598_0_00010\n', res['fasta'])
+        self.assertNotIn('9606_0_00124', res['fasta'])
+
+        res_all = parse_orthodb_fasta(raw, one_per_species=False, max_seqs=10)
+        self.assertEqual(res_all['count'], 3)
+
+    def test_fetch_endpoints_return_expected_json(self):
+        with patch('data.seqfetch.fetch_accessions',
+                   return_value={'fasta': '>P69905\nMVLS\n', 'fetched': ['P69905'],
+                                 'not_found': [], 'truncated': False}):
+            resp = self.client.get(reverse('fetch_accession'), {'q': 'P69905'})
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.json()['fetched'], ['P69905'])
+
+        empty = self.client.get(reverse('fetch_accession'))
+        self.assertEqual(empty.status_code, 400)
+
+        with patch('data.seqfetch.search_orthodb_groups',
+                   return_value={'groups': [{'id': '10at9443', 'name': 'HBA1'}],
+                                 'resolved_level': 'Primates', 'error': ''}):
+            sresp = self.client.get(reverse('orthodb_search'), {'q': 'HBA1', 'level': 'Primates'})
+        self.assertEqual(sresp.status_code, 200)
+        self.assertEqual(sresp.json()['groups'][0]['id'], '10at9443')
+
+        with patch('data.seqfetch.fetch_orthodb_fasta',
+                   return_value={'fasta': '>Homo_sapiens_1\nMVLS\n', 'count': 1,
+                                 'total_in_group': 1, 'truncated': False, 'error': ''}):
+            fresp = self.client.get(reverse('orthodb_fasta'),
+                                    {'group': '10at9443', 'one_per_species': '1', 'max_seqs': '30'})
+        self.assertEqual(fresp.status_code, 200)
+        self.assertEqual(fresp.json()['count'], 1)
+

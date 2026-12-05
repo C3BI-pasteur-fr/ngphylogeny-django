@@ -349,11 +349,18 @@
         this._customNodeStyler = (typeof config.nodeStyler === 'function') ? config.nodeStyler : null;
         this.$toolbar = null;
 
+        // Metadata / clade annotations: tipName -> { color, group }
+        this.tipAnnotations = {};
+        this.legendItems = []; // [{ group, color }]
+        this.legendTitle = 'Groups';
+        this.activeColor = '#3b6998';
+
         var self = this;
 
         /**
          * Custom edge-styler drawing branch-length text labels as siblings inside
-         * <g class="phylotree-container"> (never as invalid children of <path>).
+         * <g class="phylotree-container"> (never as invalid children of <path>),
+         * plus coloring branches when all descendant tips share an annotated color.
          * Guarded against phylotree 2.6.0's broken refresh() arrow-function bug.
          */
         this._branchLengthStyler = function (element, edgeDatum) {
@@ -361,6 +368,34 @@
             if (!node || typeof node.querySelectorAll !== 'function') {
                 return;
             }
+            // Color branch if target is an annotated leaf or a monophyletic annotated clade.
+            var branchColor = null;
+            if (edgeDatum && edgeDatum.target && Object.keys(self.tipAnnotations).length) {
+                var target = edgeDatum.target;
+                if (this.phylotree.isLeafNode(target)) {
+                    var leafAnn = target.data && self.tipAnnotations[target.data.name];
+                    if (leafAnn) branchColor = leafAnn.color;
+                } else {
+                    var leaves = this.phylotree.selectAllDescendants(target, true, false);
+                    if (leaves && leaves.length) {
+                        var firstAnn = leaves[0].data && self.tipAnnotations[leaves[0].data.name];
+                        if (firstAnn) {
+                            var allSame = true;
+                            for (var li = 1; li < leaves.length; li++) {
+                                var a = leaves[li].data && self.tipAnnotations[leaves[li].data.name];
+                                if (!a || a.color !== firstAnn.color) {
+                                    allSame = false;
+                                    break;
+                                }
+                            }
+                            if (allSame) branchColor = firstAnn.color;
+                        }
+                    }
+                }
+            }
+            element.style('stroke', branchColor || null);
+            element.style('stroke-width', branchColor ? '2.2px' : null);
+
             var parent = this.svg.select('.' + this.css_classes['tree-container']);
             parent.selectAll('.branch-length-label')
                 .filter(function (d) { return d === edgeDatum; })
@@ -441,6 +476,13 @@
                     textSel
                         .style('font-size', requestedFont + 'px')
                         .attr('dy', requestedFont * 0.33);
+                    var tipName = nodeDatum.data && nodeDatum.data.name;
+                    var tipAnn = tipName ? self.tipAnnotations[tipName] : null;
+                    if (tipAnn && tipAnn.color) {
+                        textSel.style('fill', tipAnn.color).style('font-weight', '600');
+                    } else {
+                        textSel.style('fill', null).style('font-weight', null);
+                    }
                 }
                 var matcher = self._searchMatcher;
                 if (matcher) {
@@ -643,6 +685,7 @@
         this.display = tree.render(renderOpts);
         $container.append(this.display.show());
         this._drawScaleBar(1);
+        this._drawLegend();
         if (this.display.zoomBehavior) {
             var self = this;
             this.display.zoomBehavior.on('zoom.ngptv-scale', function (event) {
@@ -807,6 +850,256 @@
             .attr('y', 14)
             .attr('text-anchor', 'middle')
             .text(formatScaleValue(stepUnits));
+    };
+
+    var METADATA_PALETTE = [
+        '#3b6998', '#2a8f7a', '#d98a3c', '#c0392b',
+        '#7c5cbf', '#1f8a5b', '#c25b8c', '#475569',
+        '#2b7bb9', '#a6761d'
+    ];
+
+    NGPTreeViewer.prototype._rebuildLegendItems = function () {
+        var seen = {};
+        var items = [];
+        var keys = Object.keys(this.tipAnnotations);
+        for (var i = 0; i < keys.length; i++) {
+            var ann = this.tipAnnotations[keys[i]];
+            if (!ann || !ann.group) continue;
+            if (!seen[ann.group]) {
+                seen[ann.group] = true;
+                items.push({group: ann.group, color: ann.color});
+            }
+        }
+        this.legendItems = items;
+    };
+
+    NGPTreeViewer.prototype._drawLegend = function () {
+        if (!this.display || !this.display.svg) {
+            return;
+        }
+        var svg = this.display.svg;
+        svg.selectAll('.tv-legend').remove();
+        if (!this.legendItems || !this.legendItems.length) {
+            return;
+        }
+        var maxChars = this.legendTitle.length;
+        for (var i = 0; i < this.legendItems.length; i++) {
+            if (this.legendItems[i].group.length > maxChars) {
+                maxChars = this.legendItems[i].group.length;
+            }
+        }
+        var boxW = Math.max(108, Math.min(240, maxChars * 6.8 + 38));
+        var rowH = 18;
+        var boxH = 26 + this.legendItems.length * rowH + 6;
+        var svgW = parseFloat(svg.attr('width')) || this.options.width || 800;
+        var posX = Math.max(10, svgW - boxW - 12);
+
+        var g = svg.append('g')
+            .attr('class', 'tv-legend')
+            .attr('transform', 'translate(' + posX + ', 10)')
+            .style('pointer-events', 'none');
+
+        g.append('rect')
+            .attr('class', 'tv-legend-bg')
+            .attr('x', 0).attr('y', 0)
+            .attr('width', boxW).attr('height', boxH)
+            .attr('rx', 6);
+
+        g.append('text')
+            .attr('class', 'tv-legend-title')
+            .attr('x', 10).attr('y', 16)
+            .text(this.legendTitle);
+
+        for (var j = 0; j < this.legendItems.length; j++) {
+            var item = this.legendItems[j];
+            var y = 32 + j * rowH;
+            g.append('circle')
+                .attr('cx', 15).attr('cy', y - 4)
+                .attr('r', 4.5)
+                .attr('fill', item.color);
+            g.append('text')
+                .attr('class', 'tv-legend-text')
+                .attr('x', 26).attr('y', y)
+                .text(item.group.length > 26 ? item.group.slice(0, 25) + '…' : item.group);
+        }
+    };
+
+    NGPTreeViewer.prototype.colorSelectedClade = function (color, label) {
+        var names = this.getSelectedTipNames();
+        if (!names.length) {
+            this._setAnnotateStatus('Select a tip or clade on the tree first.', true);
+            return 0;
+        }
+        var chosen = color || this.activeColor || '#3b6998';
+        var groupName = $.trim(label || '') || ('Clade ' + (this.legendItems.length + 1));
+        for (var i = 0; i < names.length; i++) {
+            this.tipAnnotations[names[i]] = {color: chosen, group: groupName};
+        }
+        this._rebuildLegendItems();
+        if (this.display) {
+            this.display.layout();
+            this._drawLegend();
+        }
+        this._setAnnotateStatus('Colored ' + names.length + ' tip' + (names.length === 1 ? '' : 's') + ' as "' + groupName + '".', false);
+        return names.length;
+    };
+
+    NGPTreeViewer.prototype.rerootOnSelection = function ($button) {
+        if (!this.display || !this.display.phylotree) {
+            return null;
+        }
+        var selected = this.display.getSelection();
+        if (!selected || !selected.length) {
+            this._setAnnotateStatus('Click a tip or internal node to use as outgroup first.', true);
+            return null;
+        }
+        // Pick the shallowest selected node that has a parent (not the root itself).
+        var target = null;
+        for (var i = 0; i < selected.length; i++) {
+            if (selected[i] && selected[i].parent) {
+                if (!target || selected[i].depth < target.depth) {
+                    target = selected[i];
+                }
+            }
+        }
+        if (!target) {
+            this._setAnnotateStatus('Cannot reroot on the existing root node.', true);
+            return null;
+        }
+        try {
+            if (this.isCladogram) {
+                // Re-locate node by descendant tip set on the real-branch-length tree.
+                var targetTips = this.display.phylotree.isLeafNode(target)
+                    ? [target.data.name]
+                    : this.display.phylotree.selectAllDescendants(target, true, false).map(function (l) { return l.data.name; });
+                var targetSet = targetTips.slice().sort().join('\0');
+                var realTree = new window.phylotree.phylotree(this.newick);
+                var matchedNode = null;
+                realTree.nodes.each(function (n) {
+                    if (matchedNode || !n.parent) return;
+                    var tips = realTree.isLeafNode(n)
+                        ? [n.data.name]
+                        : realTree.selectAllDescendants(n, true, false).map(function (l) { return l.data.name; });
+                    if (tips.slice().sort().join('\0') === targetSet) {
+                        matchedNode = n;
+                    }
+                });
+                if (!matchedNode) {
+                    this._setAnnotateStatus('Could not locate selected branch for rerooting.', true);
+                    return null;
+                }
+                realTree.reroot(matchedNode, 0.5);
+                this.newick = sanitizeNewick(realTree.getNewick());
+            } else {
+                this.display.phylotree.reroot(target, 0.5);
+                this.newick = sanitizeNewick(this.display.phylotree.getNewick());
+            }
+            this.rebuild();
+            flashButtonText($button, 'Rerooted!');
+            this._setAnnotateStatus('Tree rerooted on selected outgroup.', false);
+        } catch (e) {
+            this._setAnnotateStatus('Unable to reroot on that branch.', true);
+        }
+        return this.display;
+    };
+
+    NGPTreeViewer.prototype.applyMetadataTable = function (rawText) {
+        var text = String(rawText || '').trim();
+        if (!text) {
+            this._setAnnotateStatus('Paste or upload a 2-column TSV/CSV table (taxon, group).', true);
+            return 0;
+        }
+        // Allow compact single-line semicolon-separated paste ("A,Grp1; B,Grp2") as well as lines.
+        var lines = text.indexOf('\n') !== -1 ? text.split(/\r?\n/) : text.split(/;+/);
+        var rows = [];
+        for (var i = 0; i < lines.length; i++) {
+            var line = $.trim(lines[i]);
+            if (!line || line.charAt(0) === '#') continue;
+            var sep = line.indexOf('\t') !== -1 ? '\t' : ',';
+            var cols = line.split(sep).map(function (c) { return $.trim(c).replace(/^["']|["']$/g, ''); });
+            if (cols.length >= 2 && cols[0] && cols[1]) {
+                rows.push(cols);
+            }
+        }
+        if (!rows.length) {
+            this._setAnnotateStatus('No valid "taxon, group" rows found.', true);
+            return 0;
+        }
+        var tipMap = {};
+        var totalTips = 0;
+        if (this.display && this.display.phylotree) {
+            var tips = this.display.phylotree.getTips();
+            totalTips = tips.length;
+            for (var t = 0; t < tips.length; t++) {
+                var nm = tips[t].data && tips[t].data.name;
+                if (nm) {
+                    tipMap[nm] = nm;
+                    tipMap[nm.toLowerCase()] = nm;
+                }
+            }
+        }
+        // Skip header row if first cell isn't a tip name and second cell looks like a column title.
+        var startIdx = 0;
+        if (rows.length > 1 && !tipMap[rows[0][0]] && !tipMap[rows[0][0].toLowerCase()]) {
+            this.legendTitle = rows[0][1] || 'Groups';
+            startIdx = 1;
+        } else {
+            this.legendTitle = 'Groups';
+        }
+
+        var groupColors = {};
+        var colorIdx = 0;
+        var matched = 0;
+        this.tipAnnotations = {};
+
+        for (var r = startIdx; r < rows.length; r++) {
+            var rawTaxon = rows[r][0];
+            var grp = rows[r][1];
+            var explicitColor = (rows[r][2] && /^#[0-9a-fA-F]{3,8}$/.test(rows[r][2])) ? rows[r][2] : null;
+            var resolved = tipMap[rawTaxon] || tipMap[rawTaxon.toLowerCase()];
+            if (!resolved) continue;
+            if (!groupColors[grp]) {
+                groupColors[grp] = explicitColor || METADATA_PALETTE[colorIdx % METADATA_PALETTE.length];
+                colorIdx++;
+            }
+            this.tipAnnotations[resolved] = {color: explicitColor || groupColors[grp], group: grp};
+            matched++;
+        }
+
+        this._rebuildLegendItems();
+        if (this.display) {
+            this.display.layout();
+            this._drawLegend();
+        }
+        if (matched === 0) {
+            this._setAnnotateStatus('No taxon names matched the tree tips.', true);
+        } else {
+            this._setAnnotateStatus(
+                'Matched ' + matched + '/' + totalTips + ' tips across ' + this.legendItems.length + ' group' +
+                (this.legendItems.length === 1 ? '' : 's') + '.',
+                false
+            );
+        }
+        return matched;
+    };
+
+    NGPTreeViewer.prototype.clearAnnotations = function () {
+        this.tipAnnotations = {};
+        this.legendItems = [];
+        this.legendTitle = 'Groups';
+        if (this.display) {
+            this.display.layout();
+            this._drawLegend();
+        }
+        this._setAnnotateStatus('Annotations cleared.', false);
+    };
+
+    NGPTreeViewer.prototype._setAnnotateStatus = function (msg, isError) {
+        if (!this.$toolbar) return;
+        this.$toolbar.find('[data-tv-role="annotate-status"]')
+            .text(msg || '')
+            .toggleClass('text-danger', !!isError)
+            .toggleClass('text-muted', !isError);
     };
 
     NGPTreeViewer.prototype.hasRenderedSvg = function () {
@@ -1115,7 +1408,10 @@
             '.tv-support-mid { fill: #b86d1f; font-weight: 600; }',
             '.tv-support-low { fill: #8b97a8; }',
             '.tv-search-match { fill: #b85d00 !important; font-weight: 700 !important; }',
-            '.tv-search-dim { opacity: 0.35; }'
+            '.tv-search-dim { opacity: 0.35; }',
+            '.tv-legend-bg { fill: rgba(255, 255, 255, 0.92); stroke: #cbd5e1; stroke-width: 1; }',
+            '.tv-legend-title { font-size: 10.5px; font-weight: 700; fill: #475569; font-family: system-ui, -apple-system, sans-serif; }',
+            '.tv-legend-text { font-size: 11px; fill: #2c3e50; font-family: system-ui, -apple-system, sans-serif; }'
         ].join('\n');
         var styleEl = document.createElementNS('http://www.w3.org/2000/svg', 'style');
         styleEl.textContent = css + '\n' + extraCss + '\n';
@@ -1246,6 +1542,62 @@
         $tb.on('click.ngptv', '[data-tv-action="export-svg"]', function () { self.exportSvg(); });
         $tb.on('click.ngptv', '[data-tv-action="export-png"]', function () { self.exportPng(); });
         $tb.on('click.ngptv', '[data-tv-action="export-nwk"]', function () { self.exportNewick(); });
+
+        // Annotate / Metadata drawer controls
+        $tb.on('click.ngptv', '[data-tv-action="toggle-annotate"]', function () {
+            var $drawer = $tb.find('[data-tv-role="annotate-drawer"]');
+            var open = $drawer.is(':hidden');
+            $drawer.toggle(open);
+            $(this).toggleClass('active', open).attr('aria-pressed', open ? 'true' : 'false');
+        });
+        $tb.on('click.ngptv', '[data-tv-swatch]', function () {
+            $tb.find('[data-tv-swatch]').removeClass('active');
+            $(this).addClass('active');
+            self.activeColor = $(this).data('tv-swatch');
+        });
+        $tb.on('click.ngptv', '[data-tv-action="color-clade"]', function () {
+            var label = $tb.find('[data-tv-role="clade-label"]').val();
+            self.colorSelectedClade(self.activeColor, label);
+        });
+        $tb.on('click.ngptv', '[data-tv-action="reroot-selected"]', function () {
+            self.rerootOnSelection($(this));
+        });
+        $tb.on('click.ngptv', '[data-tv-action="clear-annotations"]', function () {
+            self.clearAnnotations();
+        });
+        $tb.on('click.ngptv', '[data-tv-action="meta-apply"]', function () {
+            var raw = $tb.find('[data-tv-role="meta-paste"]').val();
+            self.applyMetadataTable(raw);
+        });
+        $tb.on('change.ngptv', '[data-tv-action="meta-file"]', function () {
+            var f = this.files && this.files[0];
+            if (!f) return;
+            var reader = new FileReader();
+            reader.onload = function (ev) {
+                self.applyMetadataTable(String(ev.target.result || ''));
+            };
+            reader.readAsText(f);
+            this.value = '';
+        });
+
+        // Allow drag-and-drop of a TSV/CSV metadata file directly onto the tree viewport
+        var $viewport = $(this.container);
+        $viewport.off('.ngptv-drop')
+            .on('dragover.ngptv-drop', function (e) { e.preventDefault(); })
+            .on('drop.ngptv-drop', function (e) {
+                var files = e.originalEvent && e.originalEvent.dataTransfer && e.originalEvent.dataTransfer.files;
+                if (!files || !files.length) return;
+                e.preventDefault();
+                var f = files[0];
+                if (!/\.(tsv|csv|txt)$/i.test(f.name)) return;
+                var reader = new FileReader();
+                reader.onload = function (ev) {
+                    $tb.find('[data-tv-role="annotate-drawer"]').show();
+                    $tb.find('[data-tv-action="toggle-annotate"]').addClass('active').attr('aria-pressed', 'true');
+                    self.applyMetadataTable(String(ev.target.result || ''));
+                };
+                reader.readAsText(f);
+            });
 
         // Escape exits fullscreen cleanly.
         $(document).off('keydown.ngptv-' + this.container).on('keydown.ngptv-' + this.container, function (e) {

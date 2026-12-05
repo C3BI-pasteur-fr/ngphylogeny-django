@@ -4,6 +4,8 @@
 {% block stylesheet %}
 {% include "include/upload_size_check.html" %}
 <link rel="stylesheet" type="text/css" href="{% static 'css/biblio.css' %}"/>
+<link rel="stylesheet" type="text/css" href="{% static 'css/sequence_tools.css' %}"/>
+<script src="{% static 'js/sequence_tools.js' %}"></script>
     <script>
         function test_data_case(test_param, data_case) {
             var currentVal;
@@ -64,9 +66,15 @@
 
             parentFileDiv.append("<button id='cleanTextarea"+ fileInput.attr('name')+"' type='button' class='btn btn-outline-secondary mt-2 me-1'><i class='bi bi-trash-fill'></i></button>");
             $("#cleanTextarea"+fileInput.attr('name')).click(this, function () {
-                parentFileDiv.find('textarea').val("");
+                parentFileDiv.find('textarea').val("").trigger('input');
                 fileInput.val('');
             });
+
+            var pastedTa = parentFileDiv.find('textarea')[0];
+            if (pastedTa && window.NGPSequenceTools && ext && (String(ext).toLowerCase().indexOf('fasta') !== -1 || String(ext).toLowerCase().indexOf('phylip') !== -1)) {
+                window.NGPSequenceTools.attachPreflight(pastedTa, { fileInput: fileInput[0], singleSequence: false });
+                window.NGPSequenceTools.attachFetcher(pastedTa, { singleSequence: false });
+            }
 
             // fetch example file
              $.post(
@@ -84,7 +92,7 @@
 
                     $('#getExample'+ fileInput.attr('name')).click(function () {
 
-                        parentFileDiv.find('textarea').val(parentFileDiv.find('textarea').data('example'));
+                        parentFileDiv.find('textarea').val(parentFileDiv.find('textarea').data('example')).trigger('input');
                         fileInput.val('');
                     });
                 }

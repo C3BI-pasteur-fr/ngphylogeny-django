@@ -2,7 +2,11 @@ from __future__ import unicode_literals
 from datetime import datetime, timedelta, timezone as dt_timezone
 import io
 import json
+import re
 import zipfile
+from urllib.error import HTTPError, URLError
+from urllib.parse import urljoin
+from urllib.request import Request, urlopen
 
 import requests
 from django.contrib import messages
@@ -115,7 +119,7 @@ def build_history_run_info(wsph, now=None):
     if now is None:
         now = timezone.now()
 
-    content = wsph.history_content
+    content = getattr(wsph, 'history_content', None)
     if content is None:
         content = _parse_history_json(wsph.history_content_json, [])
     steps = [f for f in content if isinstance(f, dict)] if isinstance(content, list) else []
@@ -503,6 +507,174 @@ def build_citations(dataset_tool_ids):
     return refs
 
 
+def _safe_zip_filename(hid, name, ext, used_names):
+    """Build a unique, filesystem-safe filename for a dataset inside a ZIP."""
+    cleaned = re.sub(r'[^A-Za-z0-9._-]+', '_', (name or 'dataset').strip()).strip('._')
+    if not cleaned:
+        cleaned = 'dataset'
+    ext_clean = re.sub(r'[^A-Za-z0-9]+', '', (ext or '').strip())
+    prefix = f'{int(hid):02d}_' if isinstance(hid, int) else ''
+    base = f'{prefix}{cleaned}'
+    if ext_clean and not base.lower().endswith('.' + ext_clean.lower()):
+        candidate = f'{base}.{ext_clean}'
+    else:
+        candidate = base
+    if candidate in used_names:
+        stem, dot, suf = candidate.rpartition('.')
+        idx = 2
+        while (f'{stem}_{idx}.{suf}' if dot else f'{candidate}_{idx}') in used_names:
+            idx += 1
+        candidate = f'{stem}_{idx}.{suf}' if dot else f'{candidate}_{idx}'
+    used_names.add(candidate)
+    return candidate
+
+
+def build_methods_text(wsph, dataset_tool_ids, tool_names):
+    """
+    Generate a concise, publication-ready Materials & Methods paragraph from
+    the ordered tools executed in a finished WorkspaceHistory.
+    """
+    content = getattr(wsph, 'history_content', None)
+    if content is None:
+        content = _parse_history_json(wsph.history_content_json, [])
+    steps = [f for f in content if isinstance(f, dict)] if isinstance(content, list) else []
+    steps.sort(key=lambda f: f.get('hid', 0))
+
+    seen_tools = []
+    seen_set = set()
+    for f in steps:
+        ds_id = f.get('id')
+        tid = (dataset_tool_ids or {}).get(ds_id)
+        if not tid or tid == 'upload1' or tid in seen_set:
+            continue
+        seen_set.add(tid)
+        seen_tools.append(tid)
+
+    local_tools = {
+        t.id_galaxy: t
+        for t in Tool.objects.filter(id_galaxy__in=seen_tools).prefetch_related('toolflag_set')
+    }
+
+    flag_phrases = {
+        'algn': 'multiple sequence alignment with',
+        'clean': 'alignment curation with',
+        'tree': 'phylogenetic tree inference with',
+        'visu': 'tree rendering with',
+        'boot': 'branch support computation with',
+        'conve': 'format conversion with',
+    }
+    clauses = []
+    generic_tools = []
+    for tid in seen_tools:
+        t = local_tools.get(tid)
+        display_name = (t.name if t else None) or (tool_names or {}).get(tid) or tid
+        version = (t.version if t and t.version else '').strip()
+        label = f'{display_name} (v{version})' if version else display_name
+
+        matched_flag = None
+        if t:
+            for fl in t.toolflag_set.all():
+                if fl.name in flag_phrases:
+                    matched_flag = fl.name
+                    break
+        if matched_flag:
+            clauses.append(f'{flag_phrases[matched_flag]} {label}')
+        else:
+            generic_tools.append(label)
+
+    sentences = [
+        'Phylogenetic analysis was performed using the NGPhylogeny.fr web service '
+        '(Lemoine et al., 2019, Nucleic Acids Research, 47:W260-W265).'
+    ]
+    if clauses:
+        if len(clauses) == 1:
+            body = clauses[0]
+        else:
+            body = ', '.join(clauses[:-1]) + ', and ' + clauses[-1]
+        sentences.append(f'The analysis workflow combined {body}.')
+    if generic_tools:
+        sentences.append('Additional processing used ' + ', '.join(generic_tools) + '.')
+    return ' '.join(sentences)
+
+
+@connection_galaxy
+def export_all_zip(request, history_id):
+    """
+    Download a single ZIP archive bundling every completed visible output
+    dataset from this history alongside citations.bib, methods.txt, and
+    ro-crate-metadata.json.
+    """
+    gi = request.galaxy
+    galaxy_server = request.galaxy_server
+    w = get_object_or_404(
+        WorkspaceHistory, history=history_id, galaxy_server=galaxy_server)
+    w.history_content = _parse_history_json(w.history_content_json, [])
+    w.history_info = _parse_history_json(
+        w.history_info_json, {'id': history_id})
+
+    steps = [f for f in w.history_content if isinstance(f, dict)]
+    steps.sort(key=lambda f: f.get('hid', 0))
+    dataset_ids = [f.get('id') for f in steps if f.get('id')]
+    dataset_tool_ids, tool_names = resolve_dataset_tools(
+        gi, galaxy_server, w.history, dataset_ids)
+
+    buf = io.BytesIO()
+    used_names = {'ro-crate-metadata.json', 'methods.txt', 'citations.bib'}
+    max_total_bytes = 100 * 1024 * 1024
+    written_bytes = 0
+
+    with zipfile.ZipFile(buf, 'w', zipfile.ZIP_DEFLATED) as zf:
+        metadata = build_rocrate_metadata(w, dataset_tool_ids, tool_names)
+        zf.writestr('ro-crate-metadata.json', json.dumps(metadata, indent=2))
+        zf.writestr('methods.txt', build_methods_text(w, dataset_tool_ids, tool_names) + '\n')
+
+        bib_lines = []
+        for tid in set(dataset_tool_ids.values()):
+            try:
+                t = Tool.objects.get(id_galaxy=tid)
+                for c in t.citation_set.all():
+                    bib_lines.append(c.reference.strip())
+            except Tool.DoesNotExist:
+                pass
+        if bib_lines:
+            zf.writestr('citations.bib', '\n\n'.join(bib_lines) + '\n')
+
+        for f in steps:
+            if not f.get('visible', True):
+                continue
+            if 'ok' not in (f.get('state') or ''):
+                continue
+            ds_id = f.get('id')
+            if not ds_id:
+                continue
+            try:
+                ds_meta = gi.datasets.show_dataset(dataset_id=ds_id)
+                dlurl = ds_meta.get('download_url') if isinstance(ds_meta, dict) else None
+                if not dlurl:
+                    continue
+                req = Request(urljoin(gi.base_url, dlurl), headers={'x-api-key': gi.key})
+                with urlopen(req, timeout=20) as resp:
+                    payload = resp.read(max_total_bytes - written_bytes + 1)
+                if written_bytes + len(payload) > max_total_bytes:
+                    continue
+                written_bytes += len(payload)
+                arcname = _safe_zip_filename(
+                    f.get('hid'),
+                    f.get('name') or ds_meta.get('name'),
+                    f.get('extension') or ds_meta.get('file_ext'),
+                    used_names,
+                )
+                zf.writestr(arcname, payload)
+            except (HTTPError, URLError, ConnectionError, requests.RequestException, OSError):
+                continue
+
+    buf.seek(0)
+    response = HttpResponse(buf.read(), content_type='application/zip')
+    response['Content-Disposition'] = (
+        'attachment; filename="ngphylogeny-%s-results.zip"' % w.history)
+    return response
+
+
 @connection_galaxy
 def export_rocrate(request, history_id):
     """
@@ -657,6 +829,12 @@ class HistoryDetailView(WorkspaceHistoryObjectMixin, DetailView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         context['run_info'] = build_history_run_info(self.object)
+        if self.object.finished and not self.object.deleted:
+            context['methods_text'] = build_methods_text(
+                self.object,
+                context.get('dataset_tool_ids'),
+                context.get('tool_names'),
+            )
         return context
 
 

@@ -1302,6 +1302,42 @@ textarea {
     padding: 2px 8px;
 }
 
+.blast-metric-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 1px 7px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 600;
+    background: #eef3f8;
+    border: 1px solid #d5e0ec;
+    color: #2f567d;
+    white-space: nowrap;
+}
+
+.blast-metric-high {
+    background: #ebf5f2;
+    border-color: #bfe0d7;
+    color: #217362;
+}
+
+.blast-metric-mid {
+    background: #fdf4ea;
+    border-color: #edd0af;
+    color: #a46121;
+}
+
+.blast-metric-low {
+    background: #f1f5f9;
+    border-color: #cbd5e1;
+    color: #475569;
+}
+
+.blast-filter-bar .form-range {
+    height: 1.1rem;
+    accent-color: var(--ngp-primary);
+}
+
 table .card-body {
     padding: 5px;
     text-align: center;

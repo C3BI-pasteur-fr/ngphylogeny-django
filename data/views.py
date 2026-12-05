@@ -14,6 +14,7 @@ from django.utils.decorators import method_decorator
 from django.views.generic.edit import FormView
 from .models import ExampleFile
 from .forms import UploadForm
+from . import seqfetch
 from galaxy.decorator import connection_galaxy
 from workspace.views import get_or_create_history
 from blast.models import BlastRun
@@ -338,3 +339,37 @@ def remove_file_from_session(request, file_id):
             del fdict[file_id]
         return redirect('history_detail', history_id=data.get('history_id'))
     return render(request, 'error.html', {'errortitle': 'Error while remove file from session', 'errormessage': 'File id does not exist'})
+
+
+def fetch_accession_view(request):
+    """Fetch one or more sequences by NCBI/UniProt accession as JSON."""
+    raw = request.GET.get('q', '')
+    if not raw.strip():
+        return JsonResponse({'fasta': '', 'fetched': [], 'not_found': [], 'error': 'Please enter at least one accession.'}, status=400)
+    try:
+        max_items = min(int(request.GET.get('max', seqfetch.MAX_ACCESSIONS)), seqfetch.MAX_ACCESSIONS)
+    except ValueError:
+        max_items = seqfetch.MAX_ACCESSIONS
+    result = seqfetch.fetch_accessions(raw, max_items=max(1, max_items))
+    return JsonResponse(result)
+
+
+def orthodb_search_view(request):
+    """Search OrthoDB orthologous groups by gene name and optional taxonomy level."""
+    query = request.GET.get('query', '')
+    level = request.GET.get('level', '')
+    result = seqfetch.search_orthodb_groups(query, level=level)
+    return JsonResponse(result)
+
+
+def orthodb_fasta_view(request):
+    """Fetch FASTA sequences for an OrthoDB group ID."""
+    group_id = request.GET.get('id', '')
+    one_per_species = request.GET.get('one_per_species', '1') not in ('0', 'false', 'False')
+    try:
+        max_seqs = int(request.GET.get('max_seqs', 60))
+    except ValueError:
+        max_seqs = 60
+    result = seqfetch.fetch_orthodb_fasta(group_id, one_per_species=one_per_species, max_seqs=max_seqs)
+    status = 400 if result.get('error') and not result.get('fasta') else 200
+    return JsonResponse(result, status=status)

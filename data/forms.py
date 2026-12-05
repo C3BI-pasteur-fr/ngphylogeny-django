@@ -53,13 +53,13 @@ class UploadForm(forms.Form):
                                                       onclick="populateExample('"+textarea_id+"', FASTA_AA);"),
                                         StrictButton("<i class='bi bi-trash-fill'></i>",
                                                      css_class="btn btn-outline-secondary",
-                                                     onclick="document.getElementById('"+textarea_id+"').value='';" ),
+                                                     onclick="(function(){var el=document.getElementById('"+textarea_id+"');el.value='';el.dispatchEvent(new Event('input',{bubbles:true}));})();" ),
                                     ))
 
 
-            
+
     class Media:
-        js = ("js/jquery.filer.min.js",'js/form_examples.js',)
-        css= {
-                'all':("css/jquery.filer.css",)
+        js = ("js/jquery.filer.min.js", "js/form_examples.js", "js/sequence_tools.js",)
+        css = {
+                'all': ("css/jquery.filer.css", "css/sequence_tools.css",)
               }

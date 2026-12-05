@@ -91,8 +91,11 @@
 
   <span class="tv-sep" aria-hidden="true"></span>
 
-  {# 6. Copy & export #}
+  {# 6. Annotate, copy & export #}
   <div class="tv-group">
+    <button type="button" class="btn btn-outline-secondary btn-sm" data-tv-action="toggle-annotate" aria-pressed="false" title="Color clades, reroot on selection, or load TSV/CSV tip metadata">
+      <i class="bi bi-palette"></i>{% if not tv_compact %} Annotate{% endif %}
+    </button>
     <button type="button" class="btn btn-outline-secondary btn-sm" data-tv-action="copy-tips" title="Copy the selected clade's tip names to the clipboard">
       {% if tv_compact %}Copy tips{% else %}Copy selected tips{% endif %}
     </button>
@@ -100,6 +103,44 @@
       <button type="button" class="btn btn-outline-secondary btn-sm" data-tv-action="export-svg" title="Export tree as SVG">SVG</button>
       <button type="button" class="btn btn-outline-secondary btn-sm" data-tv-action="export-png" title="Export tree as 2x PNG">PNG</button>
       <button type="button" class="btn btn-outline-secondary btn-sm" data-tv-action="export-nwk" title="Export current tree as Newick (.nwk)">NWK</button>
+    </div>
+  </div>
+
+  {# Collapsible Annotate & Metadata drawer #}
+  <div class="tv-annotate-drawer" data-tv-role="annotate-drawer" style="display:none;">
+    <div class="tv-annotate-row">
+      <span class="tv-annotate-label"><i class="bi bi-brush"></i> Selected clade:</span>
+      <div class="tv-swatches" role="group" aria-label="Clade color">
+        <button type="button" class="tv-swatch active" data-tv-swatch="#3b6998" style="background:#3b6998;" title="Steel blue"></button>
+        <button type="button" class="tv-swatch" data-tv-swatch="#2a8f7a" style="background:#2a8f7a;" title="Teal"></button>
+        <button type="button" class="tv-swatch" data-tv-swatch="#d98a3c" style="background:#d98a3c;" title="Ochre"></button>
+        <button type="button" class="tv-swatch" data-tv-swatch="#c0392b" style="background:#c0392b;" title="Crimson"></button>
+        <button type="button" class="tv-swatch" data-tv-swatch="#7c5cbf" style="background:#7c5cbf;" title="Purple"></button>
+        <button type="button" class="tv-swatch" data-tv-swatch="#1f8a5b" style="background:#1f8a5b;" title="Emerald"></button>
+        <button type="button" class="tv-swatch" data-tv-swatch="#475569" style="background:#475569;" title="Slate"></button>
+      </div>
+      <input type="text" class="form-control form-control-sm tv-clade-label-input" data-tv-role="clade-label"
+             placeholder="Legend label (optional)">
+      <button type="button" class="btn btn-primary btn-sm" data-tv-action="color-clade" title="Apply color to selected tips/clade">
+        Color selected
+      </button>
+      <button type="button" class="btn btn-outline-primary btn-sm" data-tv-action="reroot-selected" title="Reroot tree using the selected node/tip as outgroup">
+        <i class="bi bi-sign-turn-right"></i> Reroot on selected
+      </button>
+      <button type="button" class="btn btn-outline-secondary btn-sm" data-tv-action="clear-annotations" title="Clear all clade colors and metadata">
+        Clear
+      </button>
+    </div>
+    <div class="tv-annotate-row tv-annotate-row-meta">
+      <span class="tv-annotate-label"><i class="bi bi-table"></i> Metadata (TSV/CSV):</span>
+      <label class="btn btn-outline-secondary btn-sm mb-0" title="Load a 2-column TSV or CSV file (taxon, group [, #color])">
+        <i class="bi bi-upload"></i> Upload TSV/CSV
+        <input type="file" accept=".tsv,.csv,.txt" data-tv-action="meta-file" class="d-none">
+      </label>
+      <input type="text" class="form-control form-control-sm tv-meta-paste-input" data-tv-role="meta-paste"
+             placeholder="Or paste: TaxonA,Group1; TaxonB,Group2 (or tab-separated lines)">
+      <button type="button" class="btn btn-outline-primary btn-sm" data-tv-action="meta-apply">Apply</button>
+      <span class="tv-annotate-status text-muted" data-tv-role="annotate-status"></span>
     </div>
   </div>
 </div>

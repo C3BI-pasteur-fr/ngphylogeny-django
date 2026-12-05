@@ -271,3 +271,87 @@ body.tree-viewer-fullscreen-open {
 .tv-search-dim {
     opacity: 0.35;
 }
+
+/* Collapsible Annotate & Metadata drawer */
+.tv-annotate-drawer {
+    flex: 1 0 100%;
+    margin-top: 6px;
+    padding-top: 8px;
+    border-top: 1px dashed #cbd5e1;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+}
+
+.tv-annotate-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+}
+
+.tv-annotate-label {
+    font-weight: 600;
+    color: #334155;
+    white-space: nowrap;
+}
+
+.tv-swatches {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.tv-swatch {
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    border: 2px solid transparent;
+    padding: 0;
+    cursor: pointer;
+    box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.14);
+}
+
+.tv-swatch.active {
+    border-color: #1b3a57;
+    transform: scale(1.12);
+}
+
+.tv-clade-label-input {
+    width: 155px;
+    font-size: 11.5px;
+    padding: 2px 7px;
+    height: auto;
+}
+
+.tv-meta-paste-input {
+    width: 240px;
+    max-width: 100%;
+    font-size: 11.5px;
+    padding: 2px 7px;
+    height: auto;
+}
+
+.tv-annotate-status {
+    font-size: 11.5px;
+}
+
+.tv-legend-bg {
+    fill: rgba(255, 255, 255, 0.92);
+    stroke: #cbd5e1;
+    stroke-width: 1;
+}
+
+.tv-legend-title {
+    font-size: 10.5px;
+    font-weight: 700;
+    fill: #475569;
+    font-family: system-ui, -apple-system, sans-serif;
+}
+
+.tv-legend-text {
+    font-size: 11px;
+    fill: #2c3e50;
+    font-family: system-ui, -apple-system, sans-serif;
+}

@@ -181,28 +181,171 @@
     </div>
 
     <div class="card ngp-card alacarte-preview-card">
-        <div class="card-header d-flex justify-content-between align-items-center">
+        <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
             <div class="d-flex align-items-center gap-2">
                 <i class="bi bi-list-check"></i>
                 <span>Matched sequences</span>
+                <span id="blast-hits-count-badge" class="badge text-bg-secondary fw-normal">{{ hit_rows|length }} hit{{ hit_rows|length|pluralize }}</span>
             </div>
-            <span class="badge text-bg-secondary fw-normal">{{ object.blastsubject_set.count }} hit{{ object.blastsubject_set.count|pluralize }}</span>
+            {% if hit_rows %}
+            <button type="button" id="blast-prune-filtered" class="btn btn-outline-danger btn-sm" disabled>
+                <i class="bi bi-funnel"></i> Prune filtered-out (<span id="blast-filtered-out-count">0</span>)
+            </button>
+            {% endif %}
         </div>
-        <div class="card-body">
-            {% for s in object.blastsubject_set.all %}
-            <div class="blast-hit-item">
+        {% if hit_rows %}
+        <div class="blast-filter-bar px-3 py-2 border-bottom bg-light">
+            <div class="row g-2 align-items-center">
+                <div class="col-md-3">
+                    <div class="input-group input-group-sm">
+                        <span class="input-group-text bg-white"><i class="bi bi-search"></i></span>
+                        <input type="search" id="blast-hit-search" class="form-control" placeholder="Filter by hit ID...">
+                    </div>
+                </div>
+                <div class="col-6 col-md-3">
+                    <label class="d-flex align-items-center justify-content-between small text-muted mb-0">
+                        <span>Min identity</span>
+                        <strong id="blast-min-id-val" class="text-dark">0%</strong>
+                    </label>
+                    <input type="range" id="blast-min-id" class="form-range" min="0" max="100" step="1" value="0">
+                </div>
+                <div class="col-6 col-md-3">
+                    <label class="d-flex align-items-center justify-content-between small text-muted mb-0">
+                        <span>Min coverage</span>
+                        <strong id="blast-min-cov-val" class="text-dark">0%</strong>
+                    </label>
+                    <input type="range" id="blast-min-cov" class="form-range" min="0" max="100" step="1" value="0">
+                </div>
+                <div class="col-md-3 d-flex align-items-center gap-2">
+                    <select id="blast-hit-sort" class="form-select form-select-sm" aria-label="Sort BLAST hits">
+                        <option value="default">Sort: BLAST order</option>
+                        <option value="identity">Sort: Identity (high &rarr; low)</option>
+                        <option value="coverage">Sort: Coverage (high &rarr; low)</option>
+                        <option value="length">Sort: Length (long &rarr; short)</option>
+                        <option value="name">Sort: Name (A &rarr; Z)</option>
+                    </select>
+                    <button type="button" id="blast-filter-reset" class="btn btn-outline-secondary btn-sm flex-shrink-0" title="Reset filters">
+                        <i class="bi bi-arrow-counterclockwise"></i>
+                    </button>
+                </div>
+            </div>
+        </div>
+        {% endif %}
+        <div class="card-body" id="blast-hits-list">
+            {% for row in hit_rows %}
+            <div class="blast-hit-item"
+                 data-index="{{ forloop.counter0 }}"
+                 data-subject-id="{{ row.subject.subject_id }}"
+                 data-identity="{{ row.identity_pct }}"
+                 data-coverage="{{ row.coverage_pct }}"
+                 data-length="{{ row.full_length }}">
                 <div class="blast-hit-header">
-                    <span class="blast-hit-id">{{ s.subject_id }}</span>
-                    <a href="{% url 'blast_subject_delete' s.id %}" class="btn btn-outline-danger btn-sm blast-hit-del">
+                    <div class="d-flex flex-wrap align-items-center gap-2 min-w-0">
+                        <span class="blast-hit-id">{{ row.subject.subject_id }}</span>
+                        <span class="blast-metric-pill {% if row.identity_pct >= 70 %}blast-metric-high{% elif row.identity_pct >= 40 %}blast-metric-mid{% else %}blast-metric-low{% endif %}" title="Pairwise identity across aligned columns">
+                            {{ row.identity_pct }}% id
+                        </span>
+                        <span class="blast-metric-pill" title="Aligned query coverage">
+                            {{ row.coverage_pct }}% cov
+                        </span>
+                        <span class="blast-metric-pill text-muted" title="Full sequence length">
+                            {{ row.full_length }} {% if object.is_prot %}aa{% else %}bp{% endif %}
+                        </span>
+                    </div>
+                    <a href="{% url 'blast_subject_delete' row.subject.id %}" class="btn btn-outline-danger btn-sm blast-hit-del flex-shrink-0">
                         <i class="bi bi-x-lg"></i> Remove
                     </a>
                 </div>
-                <textarea class="form-control blast-seq-box" rows="2" readonly>{{ s.fullsequence }}</textarea>
+                <textarea class="form-control blast-seq-box" rows="2" readonly>{{ row.subject.fullsequence }}</textarea>
             </div>
             {% empty %}
             <div class="text-muted text-center py-3 small">No matched sequences recorded for this run.</div>
             {% endfor %}
         </div>
     </div>
+    {% if hit_rows %}
+    <script>
+      (function () {
+        var list = document.getElementById('blast-hits-list');
+        if (!list) return;
+        var items = Array.prototype.slice.call(list.querySelectorAll('.blast-hit-item'));
+        var searchEl = document.getElementById('blast-hit-search');
+        var minIdEl = document.getElementById('blast-min-id');
+        var minCovEl = document.getElementById('blast-min-cov');
+        var minIdVal = document.getElementById('blast-min-id-val');
+        var minCovVal = document.getElementById('blast-min-cov-val');
+        var sortEl = document.getElementById('blast-hit-sort');
+        var resetBtn = document.getElementById('blast-filter-reset');
+        var countBadge = document.getElementById('blast-hits-count-badge');
+        var pruneBtn = document.getElementById('blast-prune-filtered');
+        var outCountEl = document.getElementById('blast-filtered-out-count');
+
+        function applyFilters() {
+          var q = (searchEl.value || '').trim().toLowerCase();
+          var minId = parseFloat(minIdEl.value) || 0;
+          var minCov = parseFloat(minCovEl.value) || 0;
+          minIdVal.textContent = minId + '%';
+          minCovVal.textContent = minCov + '%';
+
+          var mode = sortEl.value;
+          var sorted = items.slice().sort(function (a, b) {
+            if (mode === 'identity') return parseFloat(b.dataset.identity) - parseFloat(a.dataset.identity);
+            if (mode === 'coverage') return parseFloat(b.dataset.coverage) - parseFloat(a.dataset.coverage);
+            if (mode === 'length') return parseInt(b.dataset.length, 10) - parseInt(a.dataset.length, 10);
+            if (mode === 'name') return a.dataset.subjectId.localeCompare(b.dataset.subjectId);
+            return parseInt(a.dataset.index, 10) - parseInt(b.dataset.index, 10);
+          });
+
+          var shown = 0;
+          var hiddenIds = [];
+          sorted.forEach(function (el) {
+            list.appendChild(el);
+            var idMatch = !q || el.dataset.subjectId.toLowerCase().indexOf(q) !== -1;
+            var ok = idMatch && parseFloat(el.dataset.identity) >= minId && parseFloat(el.dataset.coverage) >= minCov;
+            el.style.display = ok ? '' : 'none';
+            if (ok) shown++;
+            else hiddenIds.push(el.dataset.subjectId);
+          });
+
+          countBadge.textContent = shown + ' / ' + items.length + ' hits';
+          outCountEl.textContent = String(hiddenIds.length);
+          pruneBtn.disabled = hiddenIds.length === 0;
+          pruneBtn.dataset.hiddenIds = JSON.stringify(hiddenIds);
+        }
+
+        [searchEl, minIdEl, minCovEl, sortEl].forEach(function (el) {
+          el.addEventListener('input', applyFilters);
+          el.addEventListener('change', applyFilters);
+        });
+        resetBtn.addEventListener('click', function () {
+          searchEl.value = '';
+          minIdEl.value = '0';
+          minCovEl.value = '0';
+          sortEl.value = 'default';
+          applyFilters();
+        });
+        pruneBtn.addEventListener('click', function () {
+          var toDelete = [];
+          try { toDelete = JSON.parse(pruneBtn.dataset.hiddenIds || '[]'); } catch (e) {}
+          if (!toDelete.length) return;
+          if (!window.confirm('Remove ' + toDelete.length + ' filtered-out hit' + (toDelete.length === 1 ? '' : 's') + ' and rebuild the quick tree?')) {
+            return;
+          }
+          pruneBtn.disabled = true;
+          $.ajax({
+            type: 'POST',
+            url: "{% url 'blast_delete_seqs' object.id %}",
+            data: {
+              'todelete': toDelete,
+              csrfmiddlewaretoken: '{{ csrf_token }}'
+            },
+            success: function () { location.reload(); },
+            error: function () { pruneBtn.disabled = false; }
+          });
+        });
+        applyFilters();
+      })();
+    </script>
+    {% endif %}
 </div>
 {% endblock xl-content %}

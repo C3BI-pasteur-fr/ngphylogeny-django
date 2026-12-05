@@ -1,6 +1,10 @@
 // Example Datasets
 function populateExample(id, example_text) {
-    document.getElementById(id).value = example_text;
+    var el = document.getElementById(id);
+    if (!el) return;
+    el.value = example_text;
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    el.dispatchEvent(new Event('change', { bubbles: true }));
 }
 
 var FASTA_AA = ">Human\n" +

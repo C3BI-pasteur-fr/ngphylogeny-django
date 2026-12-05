@@ -500,3 +500,54 @@ class BlastCompletionEmailTest(TestCase):
         send_blast_completion_email(b, 'someone@example.org')
         self.assertEqual(len(mail.outbox), 1)
         self.assertEqual(mail.outbox[0].to, ['someone@example.org'])
+
+
+class BlastHitMetricsAndFilterViewTest(TestCase):
+    """
+    Tests for compute_blast_hit_metrics() and the interactive hit filtering
+    bar rendered on /blast/<pk>.
+    """
+
+    def test_compute_blast_hit_metrics_exact_values(self):
+        from .views import compute_blast_hit_metrics
+
+        m = compute_blast_hit_metrics('ACGTACGT', 'ACGTAC--', 'ACGTACGTNN')
+        self.assertEqual(m['identity_pct'], 100.0)
+        self.assertEqual(m['coverage_pct'], 75.0)
+        self.assertEqual(m['gap_pct'], 25.0)
+        self.assertEqual(m['full_length'], 10)
+
+        m2 = compute_blast_hit_metrics('ACGT', 'AGGT', 'AGGT')
+        self.assertEqual(m2['identity_pct'], 75.0)
+        self.assertEqual(m2['coverage_pct'], 100.0)
+
+    def test_blast_result_view_renders_metrics_and_filter_controls(self):
+        run = BlastRun.objects.create(
+            query_id='query_1',
+            query_seq='ACGTACGTACGT',
+            status=BlastRun.FINISHED,
+            tree='(query_1:0.0,hit_good:0.1,hit_poor:0.5);',
+        )
+        BlastSubject.objects.create(
+            subject_id='hit_good',
+            subject_seq='ACGTACGTACGT',
+            subject_fullseq='ACGTACGTACGT',
+            blastrun=run,
+        )
+        BlastSubject.objects.create(
+            subject_id='hit_poor',
+            subject_seq='ACG---------',
+            subject_fullseq='ACGTTTTT',
+            blastrun=run,
+        )
+
+        response = self.client.get('/blast/%s' % run.id)
+        self.assertEqual(response.status_code, 200)
+        html = response.content.decode()
+        self.assertIn('class="blast-filter-bar', html)
+        self.assertIn('id="blast-prune-filtered"', html)
+        self.assertIn('data-identity="100.0"', html)
+        self.assertIn('data-coverage="25.0"', html)
+        self.assertIn('100.0% id', html)
+        self.assertIn('25.0% cov', html)
+

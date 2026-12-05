@@ -1,0 +1,184 @@
+/* Shared FASTA preflight, sanitizer, and Accession / OrthoDB sequence fetcher */
+.ngp-preflight-bar {
+    display: none !important;
+    flex: 0 0 auto !important;
+    flex-direction: row !important;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-top: 8px;
+    margin-bottom: 8px;
+    padding: 8px 12px;
+    background: #f8fafc;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    font-size: 12.5px;
+    color: #334155;
+}
+
+.ngp-preflight-bar.is-visible {
+    display: flex !important;
+}
+
+.ngp-preflight-bar.has-warning {
+    background: #fffbeb;
+    border-color: #f3d28f;
+}
+
+.ngp-preflight-bar.has-error {
+    background: #fef2f2;
+    border-color: #f5b5b5;
+}
+
+.ngp-preflight-chips {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+}
+
+.ngp-pf-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 11.5px;
+    font-weight: 600;
+    background: #eef3f8;
+    border: 1px solid #d5e0ec;
+    color: #1b3a57;
+}
+
+.ngp-pf-chip-ok {
+    background: #ebf5f2;
+    border-color: #bfe0d7;
+    color: #217362;
+}
+
+.ngp-pf-chip-warn {
+    background: #fef3c7;
+    border-color: #f5d08a;
+    color: #92400e;
+}
+
+.ngp-pf-chip-err {
+    background: #fee2e2;
+    border-color: #f5b5b5;
+    color: #991b1b;
+}
+
+.ngp-preflight-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+}
+
+.ngp-pf-sanitize-btn {
+    font-size: 11.5px;
+    font-weight: 600;
+    padding: 2px 9px;
+}
+
+/* Built-in Accession / OrthoDB Fetcher widget */
+.ngp-fetcher-wrap {
+    display: block !important;
+    flex: 0 0 auto !important;
+    margin-top: 8px;
+    margin-bottom: 10px;
+}
+
+.ngp-fetcher-toggle {
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.ngp-fetcher-panel {
+    margin-top: 8px;
+    background: #f8fafc;
+    border: 1px solid #cbd5e1;
+    border-radius: 9px;
+    overflow: hidden;
+}
+
+.ngp-fetcher-tabs {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 7px 10px;
+    background: #eef3f8;
+    border-bottom: 1px solid #dce4ee;
+}
+
+.ngp-fetcher-tab {
+    border: 1px solid transparent;
+    background: transparent;
+    color: #475569;
+    font-size: 12px;
+    font-weight: 600;
+    padding: 4px 10px;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: all 0.12s ease;
+}
+
+.ngp-fetcher-tab:hover {
+    color: #1b3a57;
+    background: rgba(255, 255, 255, 0.65);
+}
+
+.ngp-fetcher-tab.is-active {
+    background: #ffffff;
+    border-color: #cbd5e1;
+    color: #1b3a57;
+    box-shadow: 0 1px 2px rgba(27, 58, 87, 0.05);
+}
+
+.ngp-fetcher-body {
+    padding: 12px 14px;
+}
+
+.ngp-fetcher-status {
+    margin-top: 8px;
+    font-size: 12px;
+    line-height: 1.4;
+}
+
+.ngp-odb-results {
+    margin-top: 10px;
+    max-height: 220px;
+    overflow-y: auto;
+    border: 1px solid #dce4ee;
+    border-radius: 7px;
+    background: #ffffff;
+}
+
+.ngp-odb-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 7px 10px;
+    border-bottom: 1px solid #eef2f6;
+    font-size: 12.5px;
+}
+
+.ngp-odb-row:last-child {
+    border-bottom: none;
+}
+
+.ngp-odb-row:hover {
+    background: #f8fafc;
+}
+
+.ngp-odb-title {
+    font-weight: 600;
+    color: #1b3a57;
+}
+
+.ngp-odb-meta {
+    font-size: 11.5px;
+    color: #64748b;
+}

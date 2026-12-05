@@ -98,6 +98,50 @@ class BlastView(FormView, TemplateView):
         return context
 
 
+def compute_blast_hit_metrics(query_seq, subject_seq, subject_fullseq):
+    """
+    Derive % identity, % query coverage, gap %, and full length for a BlastSubject
+    directly from the stored pseudo-MSA (query_seq vs subject_seq) and full sequence,
+    requiring no DB schema changes.
+    """
+    q = (query_seq or '').strip().upper()
+    s = (subject_seq or '').strip().upper()
+    full_clean = (subject_fullseq or '').replace('-', '').replace('\n', '').replace('\r', '').strip()
+    full_len = len(full_clean)
+
+    q_ungapped = sum(1 for c in q if c not in ('-', '.', ' ', '\n', '\r', '*'))
+    aligned_cols = 0
+    identical = 0
+    covered_query = 0
+    subj_gaps = 0
+    n = min(len(q), len(s))
+    for i in range(n):
+        qc = q[i]
+        sc = s[i]
+        if qc in (' ', '\n', '\r') or sc in (' ', '\n', '\r'):
+            continue
+        q_is_gap = qc in ('-', '.')
+        s_is_gap = sc in ('-', '.')
+        if s_is_gap:
+            subj_gaps += 1
+        if not q_is_gap and not s_is_gap:
+            aligned_cols += 1
+            covered_query += 1
+            if qc == sc:
+                identical += 1
+
+    identity_pct = round((identical / aligned_cols) * 100.0, 1) if aligned_cols else 0.0
+    coverage_pct = round(min(100.0, (covered_query / q_ungapped) * 100.0), 1) if q_ungapped else 0.0
+    gap_pct = round((subj_gaps / n) * 100.0, 1) if n else 0.0
+    return {
+        'identity_pct': identity_pct,
+        'coverage_pct': coverage_pct,
+        'gap_pct': gap_pct,
+        'full_length': full_len,
+        'aligned_cols': aligned_cols,
+    }
+
+
 class BlastRunView(DetailView):
     model = BlastRun
     template_name = 'blast/result.html'
@@ -106,6 +150,22 @@ class BlastRunView(DetailView):
         o = super(BlastRunView, self).get_object()
         add_blast_id_to_session(self.request, str(o.id))
         return o
+
+    def get_context_data(self, **kwargs):
+        context = super(BlastRunView, self).get_context_data(**kwargs)
+        run = self.object
+        hit_rows = []
+        for s in run.blastsubject_set.all():
+            metrics = compute_blast_hit_metrics(run.query_seq, s.subject_seq, s.subject_fullseq)
+            hit_rows.append({
+                'subject': s,
+                'identity_pct': metrics['identity_pct'],
+                'coverage_pct': metrics['coverage_pct'],
+                'gap_pct': metrics['gap_pct'],
+                'full_length': metrics['full_length'],
+            })
+        context['hit_rows'] = hit_rows
+        return context
 
 
 class DeleteBlastSubjectView(DeleteView):

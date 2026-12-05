@@ -6,6 +6,10 @@
     BLAST Homolog Search
     <span class="small text-muted">Find homologous sequences for phylogenetic analysis</span>
 {% endblock %}
+{% block stylesheet %}
+    <link rel="stylesheet" href="{% static 'css/sequence_tools.css' %}"/>
+    <script src="{% static 'js/sequence_tools.js' %}"></script>
+{% endblock %}
 {% block xl-content %}
 <script type="text/javascript">
     $(document).ready(function () {
@@ -73,7 +77,7 @@
                 $.each(data, function (index, content) {
                     lines.push(content);
                 });
-                $("textarea#id_sequence").val(lines.join(""));
+                $("textarea#id_sequence").val(lines.join("")).trigger("input");
             });
         }
 
@@ -82,8 +86,14 @@
         });
 
         $("#blast-clear-seq").click(function () {
-            $("textarea#id_sequence").val("").focus();
+            $("textarea#id_sequence").val("").trigger("input").focus();
         });
+
+        var seqEl = document.getElementById("id_sequence");
+        if (seqEl && window.NGPSequenceTools) {
+            window.NGPSequenceTools.attachPreflight(seqEl, { singleSequence: true });
+            window.NGPSequenceTools.attachFetcher(seqEl, { singleSequence: true });
+        }
     });
 </script>
 
