@@ -1,0 +1,236 @@
+<div id="ngp-hero-stage" class="ngp-hero-stage is-playing" role="img"
+     aria-label="Animation showing unaligned sequences being aligned, curated, and inferred into a phylogenetic tree">
+  <div class="ngp-hero-stage-header">
+    <div class="ngp-stage-pills" aria-hidden="true">
+      <span class="ngp-stage-pill is-active" data-stage="0">
+        <span class="ngp-stage-dot"></span>Sequences
+      </span>
+      <span class="ngp-stage-sep">&rsaquo;</span>
+      <span class="ngp-stage-pill" data-stage="1">
+        <span class="ngp-stage-dot"></span>Align
+      </span>
+      <span class="ngp-stage-sep">&rsaquo;</span>
+      <span class="ngp-stage-pill" data-stage="2">
+        <span class="ngp-stage-dot"></span>Curate
+      </span>
+      <span class="ngp-stage-sep">&rsaquo;</span>
+      <span class="ngp-stage-pill" data-stage="3">
+        <span class="ngp-stage-dot"></span>Tree
+      </span>
+    </div>
+    <button type="button" id="ngp-hero-replay" class="ngp-hero-replay"
+            title="Replay animation" aria-label="Replay animation">
+      <i class="bi bi-arrow-counterclockwise"></i>
+    </button>
+  </div>
+
+  <div class="ngp-hero-stage-body">
+    <svg class="ngp-hero-svg" xmlns="http://www.w3.org/2000/svg"
+         viewBox="0 0 440 212" width="440" height="212" aria-hidden="true">
+
+      <!-- Subtle decorative corner dot grid -->
+      <g fill="#cbd5e1" opacity="0.45">
+        <circle cx="14" cy="14" r="1.2"/><circle cx="30" cy="14" r="1.2"/><circle cx="46" cy="14" r="1.2"/>
+        <circle cx="394" cy="198" r="1.2"/><circle cx="410" cy="198" r="1.2"/><circle cx="426" cy="198" r="1.2"/>
+      </g>
+
+      <!-- Stage 2: Conserved alignment block highlight bands (neutral tint) -->
+      <g class="ngp-col-highlights">
+        <rect x="80"  y="18" width="90" height="174" rx="6" fill="#3b6998" opacity="0.08"/>
+        <rect x="206" y="18" width="90" height="174" rx="6" fill="#3b6998" opacity="0.08"/>
+        <rect x="332" y="18" width="46" height="174" rx="6" fill="#3b6998" opacity="0.08"/>
+      </g>
+
+      <!-- Stage 3: Curated conserved core frame -->
+      <rect class="ngp-curate-frame" x="114" y="16" width="222" height="176" rx="8"
+            fill="#eef3f8" fill-opacity="0.35" stroke="#3b6998" stroke-width="1.4"
+            stroke-dasharray="5 3"/>
+
+      <!-- Stage 4: Subtle clade highlight boxes -->
+      <g class="ngp-tree-clades">
+        <rect x="184" y="18" width="234" height="62" rx="8" fill="#3b6998" opacity="0.06"/>
+        <rect x="170" y="90" width="248" height="62" rx="8" fill="#2a8f7a" opacity="0.065"/>
+      </g>
+
+      <!-- Stage 1 -> 2 -> 3: Alignment gap dashes (biologically consistent indels) -->
+      <g class="ngp-seq-gaps" stroke="#94a3b8" stroke-width="1.8" stroke-linecap="round" stroke-dasharray="4 3">
+        <!-- Noisy B absent in Clade 1 (rows 1, 2) and Outgroup (row 5); inserted in Clade 2 (rows 3, 4) -->
+        <line x1="175" y1="32"  x2="201" y2="32"/>
+        <line x1="175" y1="66"  x2="201" y2="66"/>
+        <line x1="175" y1="176" x2="201" y2="176"/>
+        <!-- Noisy A deleted in Clade 2 (rows 3, 4) -->
+        <line x1="53"  y1="104" x2="75"  y2="104"/>
+        <line x1="53"  y1="138" x2="75"  y2="138"/>
+        <!-- Noisy C deleted in row 2 -->
+        <line x1="301" y1="66"  x2="327" y2="66"/>
+        <!-- Noisy D absent in rows 3 and 5 -->
+        <line x1="383" y1="104" x2="405" y2="104"/>
+        <line x1="383" y1="176" x2="405" y2="176"/>
+      </g>
+
+      <!-- Stage 1 -> 2 -> 3: Variable / gappy regions (pale gray, trimmed during curation) -->
+      <g class="ngp-seq-noisy-group">
+        <!-- Row 1 (y=32): NA, NC, ND -->
+        <rect class="ngp-seq-noisy" x="50"  y="27" width="28" height="10" rx="3" fill="#cbd5e1" style="--sx:-4px;"/>
+        <rect class="ngp-seq-noisy" x="298" y="27" width="32" height="10" rx="3" fill="#cbd5e1" style="--sx:-62px;"/>
+        <rect class="ngp-seq-noisy" x="380" y="27" width="28" height="10" rx="3" fill="#dbe3ec" style="--sx:-70px;"/>
+        <!-- Row 2 (y=66): NA, ND -->
+        <rect class="ngp-seq-noisy" x="50"  y="61" width="28" height="10" rx="3" fill="#cbd5e1" style="--sx:-4px;"/>
+        <rect class="ngp-seq-noisy" x="380" y="61" width="28" height="10" rx="3" fill="#dbe3ec" style="--sx:-104px;"/>
+        <!-- Row 3 (y=104): NB, NC -->
+        <rect class="ngp-seq-noisy" x="172" y="99" width="32" height="10" rx="3" fill="#cbd5e1" style="--sx:-46px;"/>
+        <rect class="ngp-seq-noisy" x="298" y="99" width="32" height="10" rx="3" fill="#dbe3ec" style="--sx:-58px;"/>
+        <!-- Row 4 (y=138): NB, NC, ND -->
+        <rect class="ngp-seq-noisy" x="172" y="133" width="32" height="10" rx="3" fill="#cbd5e1" style="--sx:-46px;"/>
+        <rect class="ngp-seq-noisy" x="298" y="133" width="32" height="10" rx="3" fill="#dbe3ec" style="--sx:-58px;"/>
+        <rect class="ngp-seq-noisy" x="380" y="133" width="28" height="10" rx="3" fill="#cbd5e1" style="--sx:-66px;"/>
+        <!-- Row 5 (y=176): NA, NC -->
+        <rect class="ngp-seq-noisy" x="50"  y="171" width="28" height="10" rx="3" fill="#dbe3ec" style="--sx:-4px;"/>
+        <rect class="ngp-seq-noisy" x="298" y="171" width="32" height="10" rx="3" fill="#cbd5e1" style="--sx:-62px;"/>
+      </g>
+
+      <!-- Stage 1 -> 2 -> 3 -> 4: Conserved homologous & phylogenetically informative columns
+           Col 1: universal ancestral homology (slate #475569 in all 5)
+           Col 2 & Col 4: clade synapomorphies (blue #3b6998 in Clade 1, teal #2a8f7a in Clade 2, ochre #d98a3c in Outgroup)
+           Col 3: ingroup synapomorphy (slate #475569 in rows 1-4 vs ochre #d98a3c in Outgroup row 5)
+           Col 5: clade state with subtle sister-taxon divergence (explaining tip branch lengths) -->
+      <g class="ngp-seq-conserved-group">
+        <!-- Row 1 (y=32, Clade 1 blue, tipX=312) -->
+        <rect class="ngp-seq-conserved" x="84"  y="27" width="38" height="10" rx="3" fill="#475569" style="--sx:-8px;  --cx:38px;  --fx:248px;"/>
+        <rect class="ngp-seq-conserved" x="128" y="27" width="38" height="10" rx="3" fill="#3b6998" style="--sx:-12px; --cx:36px;  --fx:212px;"/>
+        <rect class="ngp-seq-conserved" x="210" y="27" width="38" height="10" rx="3" fill="#475569" style="--sx:-54px; --cx:-4px;  --fx:138px;"/>
+        <rect class="ngp-seq-conserved" x="254" y="27" width="38" height="10" rx="3" fill="#3b6998" style="--sx:-58px; --cx:-6px;  --fx:102px;"/>
+        <rect class="ngp-seq-conserved" x="336" y="27" width="38" height="10" rx="3" fill="#3b6998" style="--sx:-66px; --cx:-46px; --fx:28px;"/>
+        <!-- Row 2 (y=66, Clade 1 blue sister, tipX=292) -->
+        <rect class="ngp-seq-conserved" x="84"  y="61" width="38" height="10" rx="3" fill="#475569" style="--sx:-8px;   --cx:38px;  --fx:228px;"/>
+        <rect class="ngp-seq-conserved" x="128" y="61" width="38" height="10" rx="3" fill="#3b6998" style="--sx:-12px;  --cx:36px;  --fx:192px;"/>
+        <rect class="ngp-seq-conserved" x="210" y="61" width="38" height="10" rx="3" fill="#475569" style="--sx:-54px;  --cx:-4px;  --fx:118px;"/>
+        <rect class="ngp-seq-conserved" x="254" y="61" width="38" height="10" rx="3" fill="#3b6998" style="--sx:-58px;  --cx:-6px;  --fx:82px;"/>
+        <rect class="ngp-seq-conserved" x="336" y="61" width="38" height="10" rx="3" fill="#7aa0c7" style="--sx:-100px; --cx:-46px; --fx:8px;"/>
+        <!-- Row 3 (y=104, Clade 2 teal, tipX=304) -->
+        <rect class="ngp-seq-conserved" x="84"  y="99" width="38" height="10" rx="3" fill="#475569" style="--sx:-38px; --cx:38px;  --fx:240px;"/>
+        <rect class="ngp-seq-conserved" x="128" y="99" width="38" height="10" rx="3" fill="#2a8f7a" style="--sx:-42px; --cx:36px;  --fx:204px;"/>
+        <rect class="ngp-seq-conserved" x="210" y="99" width="38" height="10" rx="3" fill="#475569" style="--sx:-50px; --cx:-4px;  --fx:130px;"/>
+        <rect class="ngp-seq-conserved" x="254" y="99" width="38" height="10" rx="3" fill="#2a8f7a" style="--sx:-54px; --cx:-6px;  --fx:94px;"/>
+        <rect class="ngp-seq-conserved" x="336" y="99" width="38" height="10" rx="3" fill="#2a8f7a" style="--sx:-62px; --cx:-46px; --fx:20px;"/>
+        <!-- Row 4 (y=138, Clade 2 teal sister, tipX=280) -->
+        <rect class="ngp-seq-conserved" x="84"  y="133" width="38" height="10" rx="3" fill="#475569" style="--sx:-38px; --cx:38px;  --fx:216px;"/>
+        <rect class="ngp-seq-conserved" x="128" y="133" width="38" height="10" rx="3" fill="#2a8f7a" style="--sx:-42px; --cx:36px;  --fx:180px;"/>
+        <rect class="ngp-seq-conserved" x="210" y="133" width="38" height="10" rx="3" fill="#475569" style="--sx:-50px; --cx:-4px;  --fx:106px;"/>
+        <rect class="ngp-seq-conserved" x="254" y="133" width="38" height="10" rx="3" fill="#2a8f7a" style="--sx:-54px; --cx:-6px;  --fx:70px;"/>
+        <rect class="ngp-seq-conserved" x="336" y="133" width="38" height="10" rx="3" fill="#6cc0ae" style="--sx:-62px; --cx:-46px; --fx:-4px;"/>
+        <!-- Row 5 (y=176, Outgroup ochre, tipX=296) -->
+        <rect class="ngp-seq-conserved" x="84"  y="171" width="38" height="10" rx="3" fill="#475569" style="--sx:-8px;  --cx:38px;  --fx:232px;"/>
+        <rect class="ngp-seq-conserved" x="128" y="171" width="38" height="10" rx="3" fill="#d98a3c" style="--sx:-12px; --cx:36px;  --fx:196px;"/>
+        <rect class="ngp-seq-conserved" x="210" y="171" width="38" height="10" rx="3" fill="#d98a3c" style="--sx:-54px; --cx:-4px;  --fx:122px;"/>
+        <rect class="ngp-seq-conserved" x="254" y="171" width="38" height="10" rx="3" fill="#d98a3c" style="--sx:-58px; --cx:-6px;  --fx:86px;"/>
+        <rect class="ngp-seq-conserved" x="336" y="171" width="38" height="10" rx="3" fill="#d98a3c" style="--sx:-66px; --cx:-46px; --fx:12px;"/>
+      </g>
+
+      <!-- Stage 4: Phylogenetic tree branches drawn outward from root -->
+      <g class="ngp-tree-branches" stroke="#2c3e50" stroke-width="2.4"
+         stroke-linecap="round" stroke-linejoin="round" fill="none">
+        <!-- Level 0: Root + main vertical split -->
+        <path class="ngp-branch ngp-branch-l0" pathLength="100" d="M24 120 H56"/>
+        <path class="ngp-branch ngp-branch-l1" pathLength="100" d="M56 120 V85 H116"/>
+        <path class="ngp-branch ngp-branch-l1" pathLength="100" d="M56 120 V176 H290"/>
+        <!-- Level 2: Upper clade + middle clade trunks -->
+        <path class="ngp-branch ngp-branch-l2" pathLength="100" d="M116 85 V49 H196"/>
+        <path class="ngp-branch ngp-branch-l2" pathLength="100" d="M116 85 V121 H182"/>
+        <!-- Level 3: Terminal leaf branches -->
+        <path class="ngp-branch ngp-branch-l3" pathLength="100" d="M196 49 V32 H306"/>
+        <path class="ngp-branch ngp-branch-l3" pathLength="100" d="M196 49 V66 H286"/>
+        <path class="ngp-branch ngp-branch-l3" pathLength="100" d="M182 121 V104 H298"/>
+        <path class="ngp-branch ngp-branch-l3" pathLength="100" d="M182 121 V138 H274"/>
+      </g>
+
+      <!-- Stage 4: Internal support nodes & support values -->
+      <g class="ngp-tree-supports">
+        <circle cx="56"  cy="120" r="3.2" fill="#2a8f7a"/>
+        <circle cx="116" cy="85"  r="3.2" fill="#2a8f7a"/>
+        <text x="122" y="81" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="10" font-weight="700" fill="#217362">99</text>
+        <circle cx="196" cy="49"  r="3.2" fill="#2a8f7a"/>
+        <text x="202" y="45" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="10" font-weight="700" fill="#217362">96</text>
+        <circle cx="182" cy="121" r="3.2" fill="#d98a3c"/>
+        <text x="188" y="117" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="10" font-weight="700" fill="#b86d1f">84</text>
+      </g>
+
+      <!-- Persistent taxon dots: start on the left of each sequence, glide cleanly to become tree leaf tips -->
+      <g class="ngp-taxon-dots">
+        <circle class="ngp-taxon-dot" cx="32" cy="32"  r="4.2" fill="#3b6998" style="--dx:280px;"/>
+        <circle class="ngp-taxon-dot" cx="32" cy="66"  r="4.2" fill="#3b6998" style="--dx:260px;"/>
+        <circle class="ngp-taxon-dot" cx="32" cy="104" r="4.2" fill="#2a8f7a" style="--dx:272px;"/>
+        <circle class="ngp-taxon-dot" cx="32" cy="138" r="4.2" fill="#2a8f7a" style="--dx:248px;"/>
+        <circle class="ngp-taxon-dot" cx="32" cy="176" r="4.2" fill="#d98a3c" style="--dx:264px;"/>
+      </g>
+
+      <!-- Stage 4: Crisp taxon label bars right of each leaf tip -->
+      <g class="ngp-tip-bars">
+        <rect class="ngp-tip-bar" x="322" y="28.5" width="72" height="7" rx="3.5" fill="#3b6998" opacity="0.50"/>
+        <rect class="ngp-tip-bar" x="302" y="62.5" width="88" height="7" rx="3.5" fill="#3b6998" opacity="0.36"/>
+        <rect class="ngp-tip-bar" x="314" y="100.5" width="76" height="7" rx="3.5" fill="#2a8f7a" opacity="0.50"/>
+        <rect class="ngp-tip-bar" x="290" y="134.5" width="96" height="7" rx="3.5" fill="#2a8f7a" opacity="0.36"/>
+        <rect class="ngp-tip-bar" x="306" y="172.5" width="82" height="7" rx="3.5" fill="#d98a3c" opacity="0.52"/>
+      </g>
+
+      <!-- Stage 4: Substitution scale bar -->
+      <g class="ngp-tree-scale">
+        <line x1="26" y1="198" x2="84" y2="198" stroke="#64748b" stroke-width="1.6" stroke-linecap="round"/>
+        <line x1="26" y1="194.5" x2="26" y2="201.5" stroke="#64748b" stroke-width="1.6"/>
+        <line x1="84" y1="194.5" x2="84" y2="201.5" stroke="#64748b" stroke-width="1.6"/>
+        <text x="55" y="192" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="9.5" font-weight="600" fill="#64748b">0.1</text>
+      </g>
+    </svg>
+  </div>
+</div>
+
+<script>
+  (function () {
+    var stage = document.getElementById('ngp-hero-stage');
+    var replayBtn = document.getElementById('ngp-hero-replay');
+    if (!stage) return;
+
+    var pills = stage.querySelectorAll('.ngp-stage-pill');
+    var timers = [];
+    var reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    function setStage(idx) {
+      for (var i = 0; i < pills.length; i++) {
+        pills[i].classList.toggle('is-active', i === idx);
+        pills[i].classList.toggle('is-done', i < idx);
+      }
+    }
+
+    function clearTimers() {
+      while (timers.length) clearTimeout(timers.pop());
+    }
+
+    function play() {
+      clearTimers();
+      stage.classList.remove('is-finished');
+      stage.classList.remove('is-playing');
+      void stage.offsetWidth;
+      stage.classList.add('is-playing');
+      setStage(0);
+      timers.push(setTimeout(function () { setStage(1); }, 850));
+      timers.push(setTimeout(function () { setStage(2); }, 2200));
+      timers.push(setTimeout(function () { setStage(3); }, 3450));
+      timers.push(setTimeout(function () { stage.classList.add('is-finished'); }, 5600));
+    }
+
+    if (reducedMotion) {
+      stage.classList.remove('is-playing');
+      stage.classList.add('is-static', 'is-finished');
+      setStage(3);
+    } else {
+      play();
+    }
+
+    if (replayBtn) {
+      replayBtn.addEventListener('click', function () {
+        stage.classList.remove('is-static');
+        play();
+      });
+    }
+  })();
+</script>

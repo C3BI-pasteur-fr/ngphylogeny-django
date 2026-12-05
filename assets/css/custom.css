@@ -1754,6 +1754,334 @@ table.history-table {
     height: auto;
 }
 
+/* Home page animated MSA -> Phylogeny hero stage */
+.ngp-hero-stage {
+    max-width: 470px;
+    margin: 0 auto;
+    background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
+    border: 1px solid #cbd5e1;
+    border-radius: 12px;
+    box-shadow: 0 8px 24px rgba(27, 58, 87, 0.09);
+    overflow: hidden;
+    text-align: left;
+}
+
+.ngp-hero-stage-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 12px;
+    background: #eef3f8;
+    border-bottom: 1px solid #dce4ee;
+}
+
+.ngp-stage-pills {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: nowrap;
+    gap: 4px;
+    min-width: 0;
+}
+
+.ngp-stage-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 7px;
+    border-radius: 999px;
+    font-size: 10.5px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    color: #64748b;
+    background: transparent;
+    border: 1px solid transparent;
+    transition: background-color 0.25s ease, color 0.25s ease, border-color 0.25s ease;
+    white-space: nowrap;
+}
+
+.ngp-stage-dot {
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: #94a3b8;
+    transition: background-color 0.25s ease;
+}
+
+.ngp-stage-pill.is-done {
+    color: #475569;
+}
+
+.ngp-stage-pill.is-done .ngp-stage-dot {
+    background: #2a8f7a;
+}
+
+.ngp-stage-pill.is-active {
+    background: #ffffff;
+    border-color: #c5d5e6;
+    color: #1b3a57;
+    box-shadow: 0 1px 2px rgba(27, 58, 87, 0.06);
+}
+
+.ngp-stage-pill.is-active .ngp-stage-dot {
+    background: #3b6998;
+}
+
+.ngp-stage-pill[data-stage="3"].is-active .ngp-stage-dot {
+    background: #2a8f7a;
+}
+
+.ngp-stage-sep {
+    font-size: 11px;
+    color: #94a3b8;
+    line-height: 1;
+    user-select: none;
+}
+
+.ngp-hero-replay {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    background: #ffffff;
+    color: #475569;
+    font-size: 12px;
+    cursor: pointer;
+    opacity: 0.45;
+    transition: opacity 0.25s ease, color 0.15s ease, border-color 0.15s ease, background-color 0.15s ease;
+    flex: none;
+}
+
+.ngp-hero-stage.is-finished .ngp-hero-replay,
+.ngp-hero-replay:hover,
+.ngp-hero-replay:focus-visible {
+    opacity: 1;
+}
+
+.ngp-hero-replay:hover {
+    color: var(--ngp-primary);
+    border-color: var(--ngp-primary);
+    background: #f0f5fa;
+}
+
+.ngp-hero-stage-body {
+    padding: 6px 8px 4px;
+}
+
+.ngp-hero-svg {
+    display: block;
+    width: 100%;
+    height: auto;
+}
+
+/* Initial states before animation starts */
+.ngp-hero-stage .ngp-col-highlights,
+.ngp-hero-stage .ngp-curate-frame,
+.ngp-hero-stage .ngp-seq-gaps,
+.ngp-hero-stage .ngp-tree-clades,
+.ngp-hero-stage .ngp-tree-supports,
+.ngp-hero-stage .ngp-tree-scale,
+.ngp-hero-stage .ngp-tip-bar {
+    opacity: 0;
+}
+
+.ngp-hero-stage .ngp-seq-noisy {
+    transform-box: fill-box;
+    transform-origin: center;
+}
+
+.ngp-hero-stage .ngp-branch {
+    stroke-dasharray: 102;
+    stroke-dashoffset: 102;
+}
+
+/* Master 5.8s play-once choreography */
+.ngp-hero-stage.is-playing .ngp-seq-conserved {
+    animation: ngpSeqConserved 5.8s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+
+.ngp-hero-stage.is-playing .ngp-seq-noisy {
+    animation: ngpSeqNoisy 5.8s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+
+.ngp-hero-stage.is-playing .ngp-seq-gaps {
+    animation: ngpSeqGap 5.8s ease forwards;
+}
+
+.ngp-hero-stage.is-playing .ngp-col-highlights {
+    animation: ngpColHighlights 5.8s ease forwards;
+}
+
+.ngp-hero-stage.is-playing .ngp-curate-frame {
+    animation: ngpCurateFrame 5.8s ease forwards;
+}
+
+.ngp-hero-stage.is-playing .ngp-taxon-dot {
+    animation: ngpTaxonDot 5.8s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+
+.ngp-hero-stage.is-playing .ngp-tip-bar {
+    animation: ngpTipBar 5.8s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.ngp-hero-stage.is-playing .ngp-branch-l0 {
+    animation: ngpBranchL0 5.8s ease-out forwards;
+}
+
+.ngp-hero-stage.is-playing .ngp-branch-l1 {
+    animation: ngpBranchL1 5.8s ease-out forwards;
+}
+
+.ngp-hero-stage.is-playing .ngp-branch-l2 {
+    animation: ngpBranchL2 5.8s ease-out forwards;
+}
+
+.ngp-hero-stage.is-playing .ngp-branch-l3 {
+    animation: ngpBranchL3 5.8s ease-out forwards;
+}
+
+.ngp-hero-stage.is-playing .ngp-tree-clades {
+    animation: ngpTreeFadeIn 5.8s ease forwards;
+}
+
+.ngp-hero-stage.is-playing .ngp-tree-supports {
+    animation: ngpSupportsFadeIn 5.8s ease forwards;
+}
+
+.ngp-hero-stage.is-playing .ngp-tree-scale {
+    animation: ngpScaleFadeIn 5.8s ease forwards;
+}
+
+@keyframes ngpSeqConserved {
+    0%, 13%   { transform: translateX(var(--sx)); opacity: 1; }
+    28%, 40%  { transform: translateX(0px);       opacity: 1; }
+    50%, 58%  { transform: translateX(var(--cx)); opacity: 1; }
+    72%, 100% { transform: translateX(var(--fx)); opacity: 0; }
+}
+
+@keyframes ngpSeqNoisy {
+    0%, 13%   { transform: translateX(var(--sx)) scaleY(1);    opacity: 0.92; }
+    28%, 38%  { transform: translateX(0px)       scaleY(1);    opacity: 0.85; }
+    47%, 100% { transform: translateX(0px)       scaleY(0.25); opacity: 0; }
+}
+
+@keyframes ngpSeqGap {
+    0%, 18%   { opacity: 0; }
+    28%, 38%  { opacity: 0.85; }
+    46%, 100% { opacity: 0; }
+}
+
+@keyframes ngpColHighlights {
+    0%, 22%   { opacity: 0; }
+    30%, 40%  { opacity: 1; }
+    47%, 100% { opacity: 0; }
+}
+
+@keyframes ngpCurateFrame {
+    0%, 44%   { opacity: 0; }
+    51%, 59%  { opacity: 1; }
+    66%, 100% { opacity: 0; }
+}
+
+@keyframes ngpTaxonDot {
+    0%, 58%   { transform: translateX(0px); }
+    74%, 100% { transform: translateX(var(--dx)); }
+}
+
+@keyframes ngpTipBar {
+    0%, 64%   { opacity: 0; transform: translateX(-16px); }
+    77%, 100% { opacity: 1; transform: translateX(0px); }
+}
+
+@keyframes ngpBranchL0 {
+    0%, 58%   { stroke-dashoffset: 102; }
+    65%, 100% { stroke-dashoffset: 0; }
+}
+
+@keyframes ngpBranchL1 {
+    0%, 63%   { stroke-dashoffset: 102; }
+    74%, 100% { stroke-dashoffset: 0; }
+}
+
+@keyframes ngpBranchL2 {
+    0%, 70%   { stroke-dashoffset: 102; }
+    79%, 100% { stroke-dashoffset: 0; }
+}
+
+@keyframes ngpBranchL3 {
+    0%, 75%   { stroke-dashoffset: 102; }
+    86%, 100% { stroke-dashoffset: 0; }
+}
+
+@keyframes ngpTreeFadeIn {
+    0%, 80%   { opacity: 0; }
+    92%, 100% { opacity: 1; }
+}
+
+@keyframes ngpSupportsFadeIn {
+    0%, 84%   { opacity: 0; }
+    94%, 100% { opacity: 1; }
+}
+
+@keyframes ngpScaleFadeIn {
+    0%, 86%   { opacity: 0; }
+    96%, 100% { opacity: 1; }
+}
+
+/* Reduced-motion / static final tree state */
+.ngp-hero-stage.is-static .ngp-seq-conserved,
+.ngp-hero-stage.is-static .ngp-seq-noisy,
+.ngp-hero-stage.is-static .ngp-seq-gaps,
+.ngp-hero-stage.is-static .ngp-col-highlights,
+.ngp-hero-stage.is-static .ngp-curate-frame {
+    opacity: 0;
+}
+
+.ngp-hero-stage.is-static .ngp-taxon-dot {
+    transform: translateX(var(--dx));
+}
+
+.ngp-hero-stage.is-static .ngp-branch {
+    stroke-dashoffset: 0;
+}
+
+.ngp-hero-stage.is-static .ngp-tip-bar,
+.ngp-hero-stage.is-static .ngp-tree-clades,
+.ngp-hero-stage.is-static .ngp-tree-supports,
+.ngp-hero-stage.is-static .ngp-tree-scale {
+    opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .ngp-hero-stage .ngp-seq-conserved,
+    .ngp-hero-stage .ngp-seq-noisy,
+    .ngp-hero-stage .ngp-seq-gaps,
+    .ngp-hero-stage .ngp-col-highlights,
+    .ngp-hero-stage .ngp-curate-frame {
+        animation: none !important;
+        opacity: 0;
+    }
+    .ngp-hero-stage .ngp-taxon-dot {
+        animation: none !important;
+        transform: translateX(var(--dx));
+    }
+    .ngp-hero-stage .ngp-branch {
+        animation: none !important;
+        stroke-dashoffset: 0;
+    }
+    .ngp-hero-stage .ngp-tip-bar,
+    .ngp-hero-stage .ngp-tree-clades,
+    .ngp-hero-stage .ngp-tree-supports,
+    .ngp-hero-stage .ngp-tree-scale {
+        animation: none !important;
+        opacity: 1;
+    }
+}
+
 .home-section-heading {
     display: flex;
     align-items: center;
