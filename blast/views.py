@@ -74,6 +74,11 @@ class BlastView(FormView, TemplateView):
         b.query_id = ""
         b.query_seq = ""
         b.server = server
+        b.blastprog = prog
+        b.database = db
+        b.evalue = evalue
+        b.coverage = coverage
+        b.maxseqs = maxseqs
         b.email = email
         b.save()
         self.runid = b.id
