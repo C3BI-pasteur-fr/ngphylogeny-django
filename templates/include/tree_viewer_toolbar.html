@@ -91,10 +91,13 @@
 
   <span class="tv-sep" aria-hidden="true"></span>
 
-  {# 6. Annotate, copy & export #}
+  {# 6. Annotate, selection, copy & export #}
   <div class="tv-group">
     <button type="button" class="btn btn-outline-secondary btn-sm" data-tv-action="toggle-annotate" aria-pressed="false" title="Color clades, reroot on selection, or load TSV/CSV tip metadata">
       <i class="bi bi-palette"></i>{% if not tv_compact %} Annotate{% endif %}
+    </button>
+    <button type="button" class="btn btn-outline-secondary btn-sm" data-tv-action="clear-selection" title="Unselect all branches and nodes">
+      <i class="bi bi-x-square"></i>{% if not tv_compact %} Unselect{% endif %}
     </button>
     <button type="button" class="btn btn-outline-secondary btn-sm" data-tv-action="copy-tips" title="Copy the selected clade's tip names to the clipboard">
       {% if tv_compact %}Copy tips{% else %}Copy selected tips{% endif %}

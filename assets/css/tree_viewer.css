@@ -163,6 +163,10 @@
     overflow: hidden;
 }
 
+.tree-viewer-viewport .phylotree-context-menu {
+    z-index: 30;
+}
+
 #tree-preview-wrapper .card-body {
     display: flex;
     flex-direction: column;

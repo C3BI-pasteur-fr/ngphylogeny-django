@@ -684,6 +684,16 @@
         });
         this.display = tree.render(renderOpts);
         $container.append(this.display.show());
+        if (typeof this.display.handle_node_click === 'function') {
+            var origHandleClick = this.display.handle_node_click.bind(this.display);
+            var selfRef = this;
+            this.display.handle_node_click = function (node, event) {
+                origHandleClick(node, event);
+                if (node && event) {
+                    selfRef._clampContextMenu(event);
+                }
+            };
+        }
         this._drawScaleBar(1);
         this._drawLegend();
         if (this.display.zoomBehavior) {
@@ -873,6 +883,74 @@
         this.legendItems = items;
     };
 
+    NGPTreeViewer.prototype._clampContextMenu = function (event) {
+        var containerEl = $(this.container)[0];
+        if (!containerEl) {
+            return;
+        }
+        var menuEl = containerEl.querySelector('#d3_layout_phylotree_context_menu');
+        if (!menuEl || menuEl.style.display === 'none') {
+            return;
+        }
+        var pad = 8;
+        var rect = containerEl.getBoundingClientRect();
+        var containerW = containerEl.clientWidth || rect.width;
+        var containerH = containerEl.clientHeight || rect.height;
+
+        // Reset any previous max-height constraint before measuring natural menu size.
+        menuEl.style.maxHeight = '';
+        menuEl.style.overflowY = '';
+        if (containerH > pad * 2) {
+            menuEl.style.maxHeight = (containerH - pad * 2) + 'px';
+            menuEl.style.overflowY = 'auto';
+        }
+
+        var menuW = menuEl.offsetWidth || 180;
+        var menuH = menuEl.offsetHeight || 160;
+        var clickX = event.clientX - rect.left;
+        var clickY = event.clientY - rect.top;
+
+        var left = clickX + 12;
+        if (left + menuW > containerW - pad) {
+            left = clickX - menuW - 12;
+        }
+        left = Math.max(pad, Math.min(left, containerW - menuW - pad));
+
+        var top = clickY;
+        if (top + menuH > containerH - pad) {
+            top = clickY - menuH;
+        }
+        top = Math.max(pad, Math.min(top, containerH - menuH - pad));
+
+        menuEl.style.left = Math.round(left) + 'px';
+        menuEl.style.top = Math.round(top) + 'px';
+    };
+
+    NGPTreeViewer.prototype._getVisibleWidth = function () {
+        var $container = $(this.container);
+        if ($container.length && $container[0].clientWidth > 0) {
+            return $container[0].clientWidth;
+        }
+        if (this.display && this.display.svg) {
+            return parseFloat(this.display.svg.attr('width')) || this.options.width || 800;
+        }
+        return this.options.width || 800;
+    };
+
+    NGPTreeViewer.prototype._repositionLegend = function () {
+        if (!this.display || !this.display.svg) {
+            return;
+        }
+        var legend = this.display.svg.select('.tv-legend');
+        if (legend.empty()) {
+            return;
+        }
+        var boxW = parseFloat(legend.attr('data-tv-legend-w')) || 140;
+        var visibleW = this._getVisibleWidth();
+        var posX = Math.max(10, visibleW - boxW - 12);
+        legend.attr('transform', 'translate(' + posX + ', 10)');
+    };
+
     NGPTreeViewer.prototype._drawLegend = function () {
         if (!this.display || !this.display.svg) {
             return;
@@ -891,11 +969,14 @@
         var boxW = Math.max(108, Math.min(240, maxChars * 6.8 + 38));
         var rowH = 18;
         var boxH = 26 + this.legendItems.length * rowH + 6;
-        var svgW = parseFloat(svg.attr('width')) || this.options.width || 800;
-        var posX = Math.max(10, svgW - boxW - 12);
+        // Anchor to the visible viewport width (not options.width) so increasing W
+        // never pushes the legend outside the viewport.
+        var visibleW = this._getVisibleWidth();
+        var posX = Math.max(10, visibleW - boxW - 12);
 
         var g = svg.append('g')
             .attr('class', 'tv-legend')
+            .attr('data-tv-legend-w', boxW)
             .attr('transform', 'translate(' + posX + ', 10)')
             .style('pointer-events', 'none');
 
@@ -1312,7 +1393,37 @@
                 .toggleClass('bi-fullscreen-exit', active);
             $button.attr('title', active ? 'Exit fullscreen (Esc)' : 'Toggle fullscreen');
         }
+        var self = this;
+        setTimeout(function () { self._repositionLegend(); }, 0);
         return active;
+    };
+
+    NGPTreeViewer.prototype.clearSelection = function ($button) {
+        if (!this.display) {
+            return this;
+        }
+        var attr = this.display.selection_attribute_name || 'selected';
+        this.display.modifySelection(function () { return false; }, attr, undefined, false, 'false');
+        if (this.display.phylotree && this.display.phylotree.nodes) {
+            this.display.phylotree.nodes.each(function (n) {
+                if (n && n[attr]) {
+                    n[attr] = false;
+                }
+            });
+        }
+        this.display.layout();
+        // Also close any open node context menu.
+        var containerEl = $(this.container)[0];
+        if (containerEl) {
+            var menuEl = containerEl.querySelector('#d3_layout_phylotree_context_menu');
+            if (menuEl) {
+                menuEl.style.display = 'none';
+            }
+        }
+        if ($button && $button.length) {
+            flashButtonText($button, this.compactCopyFeedback ? '✓' : 'Cleared');
+        }
+        return this;
     };
 
     NGPTreeViewer.prototype.getSelectedTipNames = function () {
@@ -1398,6 +1509,12 @@
         clone.setAttribute('height', height);
         if (!clone.getAttribute('viewBox')) {
             clone.setAttribute('viewBox', '0 0 ' + width + ' ' + height);
+        }
+        // Position the legend in the top-right corner of the full exported SVG canvas.
+        var clonedLegend = clone.querySelector('.tv-legend');
+        if (clonedLegend) {
+            var legendW = parseFloat(clonedLegend.getAttribute('data-tv-legend-w')) || 140;
+            clonedLegend.setAttribute('transform', 'translate(' + Math.max(10, width - legendW - 12) + ', 10)');
         }
         var extraCss = [
             '.branch-length-label { font-size: 9px; fill: #888; }',
@@ -1536,6 +1653,9 @@
             self.toggleFullscreen($(this));
         });
 
+        $tb.on('click.ngptv', '[data-tv-action="clear-selection"]', function () {
+            self.clearSelection($(this));
+        });
         $tb.on('click.ngptv', '[data-tv-action="copy-tips"]', function () {
             self.copySelectedTipNames($(this));
         });
@@ -1598,6 +1718,11 @@
                 };
                 reader.readAsText(f);
             });
+
+        // Keep the in-SVG legend pinned to the visible top-right corner on window resize.
+        $(window).off('resize.ngptv-' + this.container).on('resize.ngptv-' + this.container, function () {
+            self._repositionLegend();
+        });
 
         // Escape exits fullscreen cleanly.
         $(document).off('keydown.ngptv-' + this.container).on('keydown.ngptv-' + this.container, function (e) {
