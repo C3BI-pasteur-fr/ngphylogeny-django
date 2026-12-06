@@ -5362,3 +5362,90 @@ and `templates/blast/result.html`) onto a single shared engine (`83a72a3`,
     tests passing, `flake8` clean).
 - **Note on temporary IFB Cloud fallback**: shut down on 2026-12-04 after
   `ngphylogeny.fr` (Kubernetes `ngphylogenyfr-prod`) was back serving traffic.
+
+### Interactive bioinformatics & viewer upgrades (2026-12-05..06, `4aa6d0a`..`d8db6b5`)
+
+All additions keep **zero DB schema migrations** and **zero external JS/CSS CDNs**:
+
+- **Animated home page MSA → Tree hero** (`4aa6d0a`, `templates/include/hero_phylogeny_anim.html`):
+  - Replaced the static hero illustration with a pure SVG+CSS play-once 4-stage
+    animation encoding a real phylogenetic signal (`(((1,2)96,(3,4)84)99,5)`),
+    resting on the finished tree.
+- **Live FASTA preflight, 1-click header sanitizer & Accession/OrthoDB fetcher**
+  (`864de9b`, `data/seqfetch.py`, `assets/js/sequence_tools.js`,
+  `assets/css/sequence_tools.css`, `data/views.py`, `data/urls.py`):
+  - Client-side FASTA preflight (`NGPSequenceTools.attachPreflight`) checks
+    sequence count, alphabet, length range/median, aligned status, duplicate IDs,
+    NBSP/Newick-unsafe header chars, and `?` symbols on both paste and file
+    upload (`FileReader`), with a 1-click **Sanitize headers** action mirroring
+    `utils/biofile.py`.
+  - Built-in fetcher (`NGPSequenceTools.attachFetcher`) backed by
+    `GET /data/fetch/accession` (UniProt REST + NCBI E-utilities, up to 40 IDs,
+    1h Django cache), `GET /data/fetch/orthodb/search`, and
+    `GET /data/fetch/orthodb/fasta` (OrthoDB `/current/{taxonomy,search,group,fasta}`,
+    optional 1-per-species deduplication and header sanitization). Wired into
+    One Click (`UploadForm.Media`), Advanced/A la Carte, Standalone Tools, and
+    BLAST (`singleSequence: true`).
+- **One-click "Download all (.zip)" on finished Workspace histories**
+  (`864de9b`, `acd4aed`, `workspace/views.py`, `workspace/urls.py`,
+  `templates/workspace/include/history_contents_provenance_ajax.html`):
+  - `GET /workspace/history/<history_id>/download_all` (`export_all_zip`)
+    bundles every visible `ok` dataset (numbered safely via
+    `_safe_zip_filename()`, capped at 100 MB) alongside `citations.bib` and
+    `ro-crate-metadata.json`. (An initial Materials & Methods text generator was
+    removed in `acd4aed` per user preference.)
+- **Modern canvas Alignment Viewer (`NGPMSAViewer`) & Linked Tree + MSA view**
+  (`864de9b`, `d8db6b5`, `assets/js/msa_viewer.js`, `assets/css/msa_viewer.css`,
+  `templates/msaviz/msa.html`, `templates/msaviz/tree_msa.html`, `data/views.py`,
+  `data/urls.py`, `workspace/views.py`):
+  - Replaced legacy BioJS `msa.min.gz.js` on `/data/displaymsa/<file_id>` with a
+    high-DPI virtualized Canvas renderer (ClustalX / Nucleotide / Hydrophobicity
+    / Identity color schemes, Diff mode, sticky ruler + conservation histogram +
+    consensus track, sticky sequence labels with search highlight, hover
+    inspector, interactive overview minimap, fullscreen, PNG & FASTA export).
+  - Added `/data/displaytreemsa/<tree_id>/<msa_id>` (`display_tree_msa`) and a
+    **Tree + Alignment** button in the Workspace history tree preview header
+    whenever both a completed tree and alignment exist (preferring the latest
+    `hid > 1` alignment). Reorders MSA rows to match
+    `NGPTreeViewer.getOrderedTipNames()` on load/reroot/ladderize, renders
+    matching clade color dots on MSA labels, and supports bidirectional hover
+    highlighting plus a Tree order / Original order toggle.
+- **Mini-iTOL tree styling & UX fixes in `NGPTreeViewer`**
+  (`864de9b`, `8bbc1e9`, `d8db6b5`, `assets/js/tree_viewer.js`,
+  `assets/css/tree_viewer.css`, `templates/include/tree_viewer_toolbar.html`):
+  - **Annotate** drawer: 7-swatch clade coloring, outgroup **Reroot on selected**
+    (supporting cladogram mode), **Collapse `<70%`** / **Expand all**, and
+    upload/paste/drag-and-drop TSV/CSV metadata (column 2 colors tips/branches;
+    columns 3+ render aligned Mini-iTOL color strips with stacked legends,
+    exported in SVG/PNG).
+  - **Support symbols mode** (`Nums` / `Dots` selector: filled teal `≥90%`,
+    filled ochre `70–89%`, open slate `<70%`; hides phylotree's synthetic
+    `"root"` label).
+  - **Share view** button encoding layout, support mode/threshold, ladderize,
+    clade annotations, and metadata strips into `#tv=...` URL hash (auto-restored
+    on load).
+  - **Unselect** button (`clearSelection()`), viewport-pinned `.tv-legend`
+    anchored to `clientWidth` (never pushed off-screen when increasing `W`, while
+    repositioned to full width on SVG/PNG export), and `_clampContextMenu()`
+    wrapping `display.handle_node_click` so phylotree's node dropdown never clips
+    off the bottom or right edge of `.tree-viewer-viewport`.
+- **Interactive BLAST hit filtering, Tree ↔ Filter sync, Send to Phylogeny & bug fixes**
+  (`864de9b`, `acd4aed`, `8543f5a`, `d8db6b5`, `blast/views.py`,
+  `blast/models.py`, `templates/blast/result.html`, `data/views.py`,
+  `workflows/views/{wkadvanced,wkmaker}.py`):
+  - `compute_blast_hit_metrics()` derives pairwise `% identity`, `% query
+    coverage`, and full length from the stored pseudo-MSA (zero schema changes);
+    `/blast/<pk>` adds live search, identity/coverage sliders, sort dropdown,
+    color-coded pills, bulk **Prune filtered-out (N)**, live quick-tree sync
+    (filtered-out tips dimmed/struck-through in crimson; hovered hit cards
+    highlighted in amber), and a **Send N seqs to Phylogeny** dropdown
+    pre-selecting `?blast=<run_id>` across One Click, Advanced, and A la Carte.
+  - Fixed `DeleteBlastSubjectView` 500 on single-hit **Remove** (same Django
+    4.x+ `DeleteView`/`FormMixin` unbound-form bug previously fixed on
+    `DeleteBlastRunView`; audited all other `DeleteView` subclasses) and guarded
+    `BlastRun.build_nj_tree()` for `< 2` sequences (`acd4aed`).
+  - Fixed `BlastView.form_valid()` to save submitted `blastprog`, `database`,
+    `evalue`, `coverage`, and `maxseqs` immediately on `BlastRun` creation
+    instead of showing model defaults (`swissprot`/`blastp`) while `Pending`
+    (`8543f5a`).
+  - Test suite at `372 / 372` passing (`flake8` clean).
