@@ -859,5 +859,6 @@ class DisplayTreeMsaViewTest(TestCase):
         self.assertIn('/data/displayraw/msa1', html)
         self.assertIn('PhyML Tree', html)
         self.assertIn('MAFFT Alignment', html)
+        self.assertNotIn('Loading ...', html)
 
 
