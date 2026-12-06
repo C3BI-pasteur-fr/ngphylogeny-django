@@ -348,6 +348,7 @@
         this._userAdjustedWidth = false;
         this._userAdjustedHeight = false;
         this._customNodeStyler = (typeof config.nodeStyler === 'function') ? config.nodeStyler : null;
+        this._onTreeChange = (typeof config.onTreeChange === 'function') ? config.onTreeChange : null;
         this.$toolbar = null;
         this.enableUrlState = config.enableUrlState !== false;
         this._urlStateApplied = false;
@@ -728,6 +729,27 @@
                 }
             };
         }
+        if (typeof this.display.update === 'function') {
+            var origUpdate = this.display.update.bind(this.display);
+            var selfUpd = this;
+            this.display.update = function (transitions) {
+                var res = origUpdate(transitions);
+                if (!selfUpd._inWrappedUpdate) {
+                    selfUpd._inWrappedUpdate = true;
+                    try {
+                        if (!selfUpd.isCladogram && selfUpd.display && selfUpd.display.phylotree) {
+                            selfUpd.newick = sanitizeNewick(selfUpd.display.phylotree.getNewick());
+                        }
+                        selfUpd._drawMetadataStrips();
+                        selfUpd._drawLegend();
+                        selfUpd._notifyTreeChange();
+                    } finally {
+                        selfUpd._inWrappedUpdate = false;
+                    }
+                }
+                return res;
+            };
+        }
         this._drawScaleBar(1);
         this._drawMetadataStrips();
         this._drawLegend();
@@ -740,7 +762,18 @@
         }
         this._updateSearchState();
         this._syncSliderControls();
+        this._notifyTreeChange();
         return this.display;
+    };
+
+    NGPTreeViewer.prototype._notifyTreeChange = function () {
+        if (this._onTreeChange) {
+            try {
+                this._onTreeChange(this);
+            } catch (e) {
+                // Keep viewer resilient to consumer callback errors.
+            }
+        }
     };
 
     /**
@@ -1209,6 +1242,7 @@
             this.display.layout();
             this._drawLegend();
         }
+        this._notifyTreeChange();
         this._setAnnotateStatus('Colored ' + names.length + ' tip' + (names.length === 1 ? '' : 's') + ' as "' + groupName + '".', false);
         return names.length;
     };
@@ -1384,6 +1418,7 @@
             this._drawMetadataStrips();
             this._drawLegend();
         }
+        this._notifyTreeChange();
         if (matched === 0) {
             this._setAnnotateStatus('No taxon names matched the tree tips.', true);
         } else {
@@ -1409,6 +1444,7 @@
             this._drawMetadataStrips();
             this._drawLegend();
         }
+        this._notifyTreeChange();
         this._setAnnotateStatus('Annotations cleared.', false);
     };
 

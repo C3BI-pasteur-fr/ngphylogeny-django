@@ -171,35 +171,10 @@
       maxAutoHeight: 2400,
       fontSize: 11,
       nodeStyler: linkedNodeStyler,
+      onTreeChange: syncMsaFromTree,
       compactCopyFeedback: true,
       exportFilename: 'linked_tree'
     });
-
-    // Re-sync MSA order and clade color dots whenever the tree rebuilds or annotations change
-    var origRebuild = treeViewer.rebuild.bind(treeViewer);
-    treeViewer.rebuild = function () {
-      var res = origRebuild();
-      syncMsaFromTree();
-      return res;
-    };
-    var origColorClade = treeViewer.colorSelectedClade.bind(treeViewer);
-    treeViewer.colorSelectedClade = function (c, l) {
-      var r = origColorClade(c, l);
-      syncMsaFromTree();
-      return r;
-    };
-    var origApplyMeta = treeViewer.applyMetadataTable.bind(treeViewer);
-    treeViewer.applyMetadataTable = function (raw) {
-      var r = origApplyMeta(raw);
-      syncMsaFromTree();
-      return r;
-    };
-    var origClearAnn = treeViewer.clearAnnotations.bind(treeViewer);
-    treeViewer.clearAnnotations = function () {
-      var r = origClearAnn();
-      syncMsaFromTree();
-      return r;
-    };
 
     treeViewer.setNewick(rawNewick);
 
