@@ -470,8 +470,15 @@
 <!-- Hidden via Bootstrap's .visually-hidden (position:absolute + clip) rather
      than display:none until it's moved into #tree-preview-anchor. -->
 <div id="tree-preview-wrapper" class="card mb-3 visually-hidden">
-  <div class="card-header tree-preview-heading">
+  <div class="card-header tree-preview-heading d-flex flex-wrap align-items-center justify-content-between gap-2">
     <span><i class="bi bi-diagram-3 me-1"></i> Phylogenetic tree preview</span>
+    <a id="tree-preview-msa-link"
+       href="{{ tree_msa_url|default:'#' }}"
+       class="btn btn-outline-primary btn-sm history-header-btn"
+       {% if not tree_msa_url %}style="display:none;"{% endif %}
+       title="Open linked phylogenetic tree + tree-ordered multiple sequence alignment view">
+      <i class="bi bi-layout-split me-1"></i> Tree + Alignment
+    </a>
   </div>
   {% include "include/tree_viewer_toolbar.html" with tv_compact=True tv_toolbar_id="tree-preview-toolbar" tv_font_size=9 tv_width=800 tv_width_max=2400 tv_height=420 tv_height_min=200 tv_height_max=2400 tv_height_step=20 %}
   <div class="card-body">

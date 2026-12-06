@@ -92,10 +92,16 @@ def workflows_alacarte_build(request):
                         wk = wkg.to_ngworkflow(server, gi)
                         # remove temp history
                         gi.histories.delete_history(history_id, purge=True)
-                        return redirect(reverse(
-                            "workflow_maker_form", args=[wk.id_galaxy]))
+                        target_url = reverse("workflow_maker_form", args=[wk.id_galaxy])
+                        blast_id = (request.POST.get('blast') or request.GET.get('blast') or '').strip()
+                        if blast_id:
+                            target_url = f"{target_url}?blast={blast_id}"
+                        return redirect(target_url)
                 gi.histories.delete_history(history_id, purge=True)
-    context = {"workflow": WORKFLOW_STATIC_STEPS}
+    context = {
+        "workflow": WORKFLOW_STATIC_STEPS,
+        "selected_blast": (request.GET.get('blast') or request.POST.get('blast') or '').strip(),
+    }
     return render(request, 'workflows/workflows_alacarte.html', context)
 
 

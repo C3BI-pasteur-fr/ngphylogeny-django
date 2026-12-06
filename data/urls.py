@@ -1,9 +1,10 @@
 from django.urls import re_path
 
 from .views import ( display_file, download_file, tree_visualization,
-                     export_to_itol, display_msa, display_raw, display_params,
-                     get_example, add_file_to_session, remove_file_from_session,
-                     fetch_accession_view, orthodb_search_view, orthodb_fasta_view)
+                     export_to_itol, display_msa, display_tree_msa, display_raw,
+                     display_params, get_example, add_file_to_session,
+                     remove_file_from_session, fetch_accession_view,
+                     orthodb_search_view, orthodb_fasta_view)
 
 urlpatterns = [
     #url(r'^upload/$', ImportPastedContentView.as_view(), name='upload'),
@@ -12,6 +13,7 @@ urlpatterns = [
     re_path(r'^displayraw/(?P<file_id>[\w-]+)$', display_raw, name="display_raw"),
     re_path(r'^displaytree/(?P<file_id>[\w-]+)$', tree_visualization, name="display_tree"),
     re_path(r'^displaymsa/(?P<file_id>[\w-]+)$', display_msa, name="display_msa"),
+    re_path(r'^displaytreemsa/(?P<tree_id>[\w-]+)/(?P<msa_id>[\w-]+)$', display_tree_msa, name="display_tree_msa"),
     re_path(r'^fetch/accession$', fetch_accession_view, name="fetch_accession"),
     re_path(r'^fetch/orthodb/search$', orthodb_search_view, name="orthodb_search"),
     re_path(r'^fetch/orthodb/fasta$', orthodb_fasta_view, name="orthodb_fasta"),

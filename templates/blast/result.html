@@ -26,11 +26,31 @@
 	{% else %}
 
 	var queryName = "{{ object.query_id|escapejs }}";
+	window.__blastFilteredOutSet = {};
+	window.__blastHoveredId = null;
+
 	function blastNodeStyler(element, node_object) {
-	    if (node_object.data && node_object.data.name == queryName) {
-		var node_label = element.select("text");
+	    var name = node_object && node_object.data ? node_object.data.name : '';
+	    var node_label = element.select("text");
+	    if (!name || node_label.empty()) {
+		return;
+	    }
+	    if (name == queryName) {
 		node_label.attr("fill", "#3b6998");
 		node_label.attr("font-weight", "bold");
+		node_label.style("opacity", null).style("text-decoration", null);
+	    } else if (window.__blastFilteredOutSet[name]) {
+		node_label.attr("fill", "#c0392b");
+		node_label.attr("font-weight", null);
+		node_label.style("opacity", "0.35").style("text-decoration", "line-through");
+	    } else if (window.__blastHoveredId && name === window.__blastHoveredId) {
+		node_label.attr("fill", "#d97706");
+		node_label.attr("font-weight", "bold");
+		node_label.style("opacity", null).style("text-decoration", null);
+	    } else {
+		node_label.attr("fill", null);
+		node_label.attr("font-weight", null);
+		node_label.style("opacity", null).style("text-decoration", null);
 	    }
 	}
 
@@ -48,6 +68,7 @@
 	    compactCopyFeedback: true,
 	    exportFilename: 'blast_tree'
 	});
+	window.__blastTreeViewer = blastTreeViewer;
 
 	var rawNewick = "{{ object.tree.strip|escapejs }}";
 	if (rawNewick) {
@@ -97,8 +118,34 @@
             <span class="badge label-{{ object.status }}">{{ object.status_str }}</span>
             <span class="text-muted small">{{ object.date|date:"Y/m/d H:i" }}</span>
         </div>
-        <div class="d-flex align-items-center gap-2">
-            <a href="{% url 'blast_fasta' object.id %}" class="btn btn-primary btn-sm" download>
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            {% if object.finished and hit_rows %}
+            <div class="btn-group">
+                <button type="button" id="blast-send-phylogeny-btn" class="btn btn-primary btn-sm dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">
+                    <i class="bi bi-send me-1"></i> Send {{ total_seqs }} seqs to Phylogeny
+                </button>
+                <ul class="dropdown-menu dropdown-menu-end">
+                    {% if base_workflows %}
+                    <li><h6 class="dropdown-header">One Click Workflows</h6></li>
+                    {% for wf in base_workflows %}
+                    <li><a class="dropdown-item" href="{% url 'workflow_oneclick_form' wf.slug %}?blast={{ object.id }}">{{ wf.name }}</a></li>
+                    {% endfor %}
+                    <li><hr class="dropdown-divider"></li>
+                    <li><h6 class="dropdown-header">Advanced Workflows</h6></li>
+                    {% for wf in base_workflows %}
+                    <li><a class="dropdown-item" href="{% url 'workflows_advanced_fullsteps' wf.slug %}?blast={{ object.id }}">{{ wf.name }}</a></li>
+                    {% endfor %}
+                    <li><hr class="dropdown-divider"></li>
+                    {% endif %}
+                    <li>
+                        <a class="dropdown-item fw-semibold" href="{% url 'workflows_alacarte' %}?blast={{ object.id }}">
+                            <i class="bi bi-sliders me-1"></i> A la Carte (custom pipeline)
+                        </a>
+                    </li>
+                </ul>
+            </div>
+            {% endif %}
+            <a href="{% url 'blast_fasta' object.id %}" class="btn {% if object.finished and hit_rows %}btn-outline-primary{% else %}btn-primary{% endif %} btn-sm" download>
                 <i class="bi bi-download"></i> Download FASTA
             </a>
             <a href="{% url 'blast_form' %}" class="btn btn-outline-secondary btn-sm">
@@ -155,6 +202,7 @@
                 <i class="bi bi-diagram-3"></i>
                 <span>Quick (and inaccurate) tree</span>
                 <span class="badge text-bg-light border text-muted fw-normal">Select clades/tips to prune</span>
+                <span id="blast-tree-filter-badge" class="badge text-bg-danger-subtle border border-danger-subtle text-danger fw-normal" style="display:none;"></span>
             </div>
             <button type="button" class="btn btn-outline-danger btn-sm" id="submit">
                 <i class="bi bi-scissors"></i> Delete selected sequences
@@ -311,7 +359,42 @@
           outCountEl.textContent = String(hiddenIds.length);
           pruneBtn.disabled = hiddenIds.length === 0;
           pruneBtn.dataset.hiddenIds = JSON.stringify(hiddenIds);
+
+          // Live sync filtered-out hits onto the quick NJ tree
+          var outMap = {};
+          hiddenIds.forEach(function (id) { outMap[id] = true; });
+          window.__blastFilteredOutSet = outMap;
+          var treeBadge = document.getElementById('blast-tree-filter-badge');
+          if (treeBadge) {
+            if (hiddenIds.length > 0) {
+              treeBadge.textContent = hiddenIds.length + ' filtered out (struck-through on tree)';
+              treeBadge.style.display = '';
+            } else {
+              treeBadge.style.display = 'none';
+            }
+          }
+          if (window.__blastTreeViewer && window.__blastTreeViewer.display) {
+            window.__blastTreeViewer.display.layout();
+          }
         }
+
+        // Hovering a hit card highlights that sequence on the quick NJ tree
+        items.forEach(function (el) {
+          el.addEventListener('mouseenter', function () {
+            window.__blastHoveredId = el.dataset.subjectId;
+            if (window.__blastTreeViewer && window.__blastTreeViewer.display) {
+              window.__blastTreeViewer.display.layout();
+            }
+          });
+          el.addEventListener('mouseleave', function () {
+            if (window.__blastHoveredId === el.dataset.subjectId) {
+              window.__blastHoveredId = null;
+              if (window.__blastTreeViewer && window.__blastTreeViewer.display) {
+                window.__blastTreeViewer.display.layout();
+              }
+            }
+          });
+        });
 
         [searchEl, minIdEl, minCovEl, sortEl].forEach(function (el) {
           el.addEventListener('input', applyFilters);

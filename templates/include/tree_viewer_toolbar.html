@@ -23,6 +23,10 @@
       <option value="80">&ge;80%</option>
       <option value="90">&ge;90%</option>
     </select>
+    <select class="form-select form-select-sm tv-threshold-select" data-tv-action="support-style" title="Support display style (numbers or color-coded dots)" aria-label="Support display style" style="display:none;">
+      <option value="numbers">Nums</option>
+      <option value="dots">Dots</option>
+    </select>
     <button type="button" class="btn btn-outline-secondary btn-sm" data-tv-action="branch-lengths" aria-pressed="false" title="Show branch length labels">{% if tv_compact %}Lengths{% else %}Branch lengths{% endif %}</button>
   </div>
 
@@ -102,6 +106,9 @@
     <button type="button" class="btn btn-outline-secondary btn-sm" data-tv-action="copy-tips" title="Copy the selected clade's tip names to the clipboard">
       {% if tv_compact %}Copy tips{% else %}Copy selected tips{% endif %}
     </button>
+    <button type="button" class="btn btn-outline-secondary btn-sm" data-tv-action="share-view" title="Copy a shareable link with the current layout, annotations, and styling">
+      <i class="bi bi-link-45deg"></i>{% if not tv_compact %} Share{% endif %}
+    </button>
     <div class="btn-group" role="group" aria-label="Export tree">
       <button type="button" class="btn btn-outline-secondary btn-sm" data-tv-action="export-svg" title="Export tree as SVG">SVG</button>
       <button type="button" class="btn btn-outline-secondary btn-sm" data-tv-action="export-png" title="Export tree as 2x PNG">PNG</button>
@@ -130,18 +137,24 @@
       <button type="button" class="btn btn-outline-primary btn-sm" data-tv-action="reroot-selected" title="Reroot tree using the selected node/tip as outgroup">
         <i class="bi bi-sign-turn-right"></i> Reroot on selected
       </button>
+      <button type="button" class="btn btn-outline-secondary btn-sm" data-tv-action="collapse-low-support" title="Collapse clades with branch support below 70% (or active threshold)">
+        <i class="bi bi-arrows-collapse"></i> Collapse &lt;70%
+      </button>
+      <button type="button" class="btn btn-outline-secondary btn-sm" data-tv-action="expand-all" title="Expand all collapsed clades">
+        <i class="bi bi-arrows-expand"></i> Expand all
+      </button>
       <button type="button" class="btn btn-outline-secondary btn-sm" data-tv-action="clear-annotations" title="Clear all clade colors and metadata">
         Clear
       </button>
     </div>
     <div class="tv-annotate-row tv-annotate-row-meta">
       <span class="tv-annotate-label"><i class="bi bi-table"></i> Metadata (TSV/CSV):</span>
-      <label class="btn btn-outline-secondary btn-sm mb-0" title="Load a 2-column TSV or CSV file (taxon, group [, #color])">
+      <label class="btn btn-outline-secondary btn-sm mb-0" title="Load a TSV or CSV file (taxon, group[, col2, col3...] or #hex color)">
         <i class="bi bi-upload"></i> Upload TSV/CSV
         <input type="file" accept=".tsv,.csv,.txt" data-tv-action="meta-file" class="d-none">
       </label>
       <input type="text" class="form-control form-control-sm tv-meta-paste-input" data-tv-role="meta-paste"
-             placeholder="Or paste: TaxonA,Group1; TaxonB,Group2 (or tab-separated lines)">
+             placeholder="Or paste: TaxonA,Group1[,Host]; TaxonB,Group2[,Host]">
       <button type="button" class="btn btn-outline-primary btn-sm" data-tv-action="meta-apply">Apply</button>
       <span class="tv-annotate-status text-muted" data-tv-role="annotate-status"></span>
     </div>

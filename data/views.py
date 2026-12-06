@@ -9,7 +9,7 @@ from django.http import StreamingHttpResponse
 from django.http import HttpResponse
 from django.http import JsonResponse
 from django.shortcuts import render, redirect
-from django.urls import reverse_lazy
+from django.urls import reverse, reverse_lazy
 from django.utils.decorators import method_decorator
 from django.views.generic.edit import FormView
 from .models import ExampleFile
@@ -112,11 +112,32 @@ class UploadView(UploadMixin, FormView):
     # Used by UploadForm to get blastruns ids
     def get_form_kwargs(self):
         kwargs = super(UploadView, self).get_form_kwargs()
+        blastruns = []
+        seen_ids = set()
         if self.request.session.get('blastruns'):
-            blastruns = []
             for b in BlastRun.objects.filter(pk__in=self.request.session['blastruns'], deleted=False, status='F').order_by('-date').all():
-                x = (b.id,b.query_id)
-                blastruns.append(x)
+                bid = str(b.id)
+                blastruns.append((bid, b.query_id))
+                seen_ids.add(bid)
+
+        preselect_blast = (self.request.GET.get('blast') or '').strip()
+        if preselect_blast:
+            try:
+                b = BlastRun.objects.filter(
+                    pk=preselect_blast, deleted=False, status=BlastRun.FINISHED
+                ).first()
+            except Exception:
+                b = None
+            if b is not None:
+                bid = str(b.id)
+                if bid not in seen_ids:
+                    blastruns.insert(0, (bid, b.query_id))
+                    seen_ids.add(bid)
+                initial = dict(kwargs.get('initial') or {})
+                initial['blast_run'] = bid
+                kwargs['initial'] = initial
+
+        if blastruns:
             kwargs['blastruns'] = blastruns
 
         if self.request.session.get('files'):
@@ -260,6 +281,36 @@ def tree_visualization(request, file_id):
                           context={'newick_tree': response.read().decode('utf-8'),
                                    'history_id': historyid})
     return render(request, 'error.html', {'errortitle': 'Error querying galaxy', 'errormessage': data})
+
+
+@connection_galaxy
+def display_tree_msa(request, tree_id, msa_id):
+    """Linked phylogenetic tree + tree-ordered multiple sequence alignment viewer."""
+    gi = request.galaxy
+    tree_data = gi.datasets.show_dataset(dataset_id=tree_id)
+    msa_data = gi.datasets.show_dataset(dataset_id=msa_id)
+    if isinstance(tree_data, dict) and isinstance(msa_data, dict):
+        dlurl = tree_data.get('download_url')
+        historyid = tree_data.get('history_id') or msa_data.get('history_id')
+        if dlurl and historyid:
+            try:
+                response = _open_galaxy_download_url(gi, dlurl)
+            except (HTTPError, URLError) as e:
+                return _galaxy_download_error_response(request, e)
+            return render(
+                request,
+                template_name='msaviz/tree_msa.html',
+                context={
+                    'newick_tree': response.read().decode('utf-8'),
+                    'msa_raw_url': reverse('display_raw', kwargs={'file_id': msa_id}),
+                    'tree_id': tree_id,
+                    'msa_id': msa_id,
+                    'tree_name': tree_data.get('name') or 'Phylogenetic tree',
+                    'msa_name': msa_data.get('name') or 'Multiple sequence alignment',
+                    'history_id': historyid,
+                },
+            )
+    return render(request, 'error.html', {'errortitle': 'Error querying galaxy', 'errormessage': tree_data})
 
 
 @connection_galaxy

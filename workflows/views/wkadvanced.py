@@ -122,11 +122,29 @@ class WorkflowAdvancedFormView(SingleObjectMixin,
         context['tool_list'] = []
         tools = []
 
+        blastruns = []
+        seen_blast = set()
         if self.request.session.get('blastruns'):
-            blastruns = []
             for b in BlastRun.objects.filter(pk__in=self.request.session['blastruns'], deleted=False, status='F').order_by('-date').all():
-                x = (str(b.id),str(b.query_id))
-                blastruns.append(x)
+                bid = str(b.id)
+                blastruns.append((bid, str(b.query_id)))
+                seen_blast.add(bid)
+
+        preselect_blast = (self.request.GET.get('blast') or '').strip()
+        if preselect_blast:
+            try:
+                b = BlastRun.objects.filter(
+                    pk=preselect_blast, deleted=False, status=BlastRun.FINISHED
+                ).first()
+            except Exception:
+                b = None
+            if b is not None:
+                bid = str(b.id)
+                if bid not in seen_blast:
+                    blastruns.insert(0, (bid, str(b.query_id)))
+                context['selected_blast_run'] = bid
+
+        if blastruns:
             context['blastruns'] = blastruns
 
         if self.request.session.get('files'):

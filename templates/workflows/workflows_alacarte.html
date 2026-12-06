@@ -81,6 +81,12 @@
     <p class="text-muted mb-3">
         Pick one tool per step you want to include (steps are optional — click a selected tool again to remove it, or click <i class="bi bi-info-circle-fill" style="color: var(--ngp-primary);"></i> to inspect a tool's details).
     </p>
+    {% if selected_blast %}
+    <div class="alert alert-info py-2 px-3 small d-flex align-items-center gap-2 mb-3">
+        <i class="bi bi-send-check"></i>
+        <span>Your BLAST result (<code>{{ selected_blast }}</code>) will be pre-selected as the input once you create the workflow.</span>
+    </div>
+    {% endif %}
 
     <div class="row g-3 mb-4">
         {% for step in workflow|dictsort:"step" %}
@@ -178,6 +184,7 @@
             <form id="wkform" action="" method="post">
                 {% csrf_token %}
                 <input name="wkname" type="hidden" value="">
+                {% if selected_blast %}<input name="blast" type="hidden" value="{{ selected_blast }}">{% endif %}
                 <div id="mini-wk" class="wk-skeleton-row">
                     <div class="wk-skeleton-input">
                         <div class="card ngp-card wk-skeleton-card">

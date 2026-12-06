@@ -132,12 +132,16 @@ happens inside a script tag executed asynchronously relative to
     // in.
     var treePreviewDatasetId = "{{ tree_preview_dataset_id|default:""|escapejs }}";
     var treePreviewUrl = "{{ tree_preview_url|default:""|escapejs }}";
+    var treeMsaUrl = "{{ tree_msa_url|default:""|escapejs }}";
 
     $(function () {
 	$root.find('[data-bs-toggle="tooltip"]').each(function () {
 	    bootstrap.Tooltip.getOrCreateInstance(this);
 	});
 
+	if (treeMsaUrl) {
+	    $('#tree-preview-msa-link').attr('href', treeMsaUrl).show();
+	}
 	window.maybeBuildTreePreview(treePreviewDatasetId, treePreviewUrl);
 	// Only relocate the (possibly already-built, from an earlier poll)
 	// preview into this render's own anchor when it's landed in the

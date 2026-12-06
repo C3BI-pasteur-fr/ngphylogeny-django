@@ -817,3 +817,47 @@ class SequenceFetchTest(TestCase):
         self.assertEqual(fresp.status_code, 200)
         self.assertEqual(fresp.json()['count'], 1)
 
+
+class DisplayTreeMsaViewTest(TestCase):
+    """
+    Tests for the linked Tree + Alignment viewer (/data/displaytreemsa/<tree>/<msa>).
+    """
+
+    def setUp(self):
+        with patch('galaxy.models.requests.get',
+                   return_value=Mock(status_code=200,
+                                      json=lambda: {'version_major': '25.1'})):
+            self.server = Server.objects.create(
+                url='http://fake-galaxy.example.org', current=True)
+        user = User.objects.create_user('treemsa-admin')
+        GalaxyUser.objects.create(
+            user=user, galaxy_server=self.server, api_key='fakekey',
+            anonymous=True)
+
+    def test_display_tree_msa_renders_linked_viewer(self):
+        fake_response = Mock()
+        fake_response.read.return_value = b'(A:0.1,(B:0.2,C:0.3)95:0.15);'
+
+        def fake_show_dataset(dataset_id):
+            if dataset_id == 'tree1':
+                return {'download_url': '/api/datasets/tree1/display',
+                        'history_id': 'hist1', 'name': 'PhyML Tree'}
+            return {'download_url': '/api/datasets/msa1/display',
+                    'history_id': 'hist1', 'name': 'MAFFT Alignment'}
+
+        with patch('bioblend.galaxy.datasets.DatasetClient.show_dataset',
+                   side_effect=fake_show_dataset), \
+             patch('data.views.urlopen', return_value=fake_response):
+            response = self.client.get(
+                reverse('display_tree_msa', kwargs={'tree_id': 'tree1', 'msa_id': 'msa1'}))
+
+        self.assertEqual(response.status_code, 200)
+        html = response.content.decode()
+        self.assertIn('Linked Tree &amp; Alignment Viewer', html)
+        self.assertIn('NGPTreeViewer', html)
+        self.assertIn('NGPMSAViewer', html)
+        self.assertIn('/data/displayraw/msa1', html)
+        self.assertIn('PhyML Tree', html)
+        self.assertIn('MAFFT Alignment', html)
+
+

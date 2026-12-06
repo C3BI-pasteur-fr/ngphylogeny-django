@@ -339,6 +339,7 @@
         this.isCladogram = false;
         this.showBranchLengths = !!config.showBranchLengths;
         this.supportThreshold = 0;       // 0..100 (0 = show all)
+        this.supportStyle = 'numbers';   // 'numbers' | 'dots'
         this.supportPercentScale = true; // auto-detected per tree
         this.ladderizeDir = null;        // null -> 'asc' -> 'desc'
         this.searchQuery = '';
@@ -348,11 +349,14 @@
         this._userAdjustedHeight = false;
         this._customNodeStyler = (typeof config.nodeStyler === 'function') ? config.nodeStyler : null;
         this.$toolbar = null;
+        this.enableUrlState = config.enableUrlState !== false;
+        this._urlStateApplied = false;
 
         // Metadata / clade annotations: tipName -> { color, group }
         this.tipAnnotations = {};
         this.legendItems = []; // [{ group, color }]
         this.legendTitle = 'Groups';
+        this.metadataStrips = []; // [{ name, values: { tipName: { label, color } }, legend: [{ label, color }] }]
         this.activeColor = '#3b6998';
 
         var self = this;
@@ -448,22 +452,48 @@
                         );
                     }
                 }
-                if (self.options['internal-names'] && !textSel.empty() && nodeDatum.data && nodeDatum.data.name) {
+                element.selectAll('.tv-support-dot').remove();
+                if (self.options['internal-names'] && nodeDatum.data && nodeDatum.data.name) {
                     var supportFont = Math.max(7, Math.round(requestedFont * 0.85));
-                    textSel
-                        .style('font-size', supportFont + 'px')
-                        .attr('dy', supportFont * 0.33);
-                    var parsed = parseSupportValue(nodeDatum.data.name, self.supportPercentScale);
-                    if (parsed) {
-                        textSel.text(parsed.formatted);
-                        if (self.supportThreshold > 0 && parsed.pct < self.supportThreshold) {
-                            textSel.style('display', 'none');
-                        } else {
-                            textSel.style('display', null)
-                                .classed('tv-support-label', true)
-                                .classed('tv-support-high', parsed.pct >= 90)
-                                .classed('tv-support-mid', parsed.pct >= 70 && parsed.pct < 90)
-                                .classed('tv-support-low', parsed.pct < 70);
+                    var rawIntName = String(nodeDatum.data.name).trim();
+                    if (!nodeDatum.parent && rawIntName.toLowerCase() === 'root') {
+                        if (!textSel.empty()) textSel.style('display', 'none');
+                    } else {
+                        var parsed = parseSupportValue(rawIntName, self.supportPercentScale);
+                        if (parsed) {
+                            var passes = !(self.supportThreshold > 0 && parsed.pct < self.supportThreshold);
+                            if (self.supportStyle === 'dots') {
+                                if (!textSel.empty()) {
+                                    textSel.style('display', 'none');
+                                }
+                                if (passes) {
+                                    var dotCls = parsed.pct >= 90
+                                        ? 'tv-support-dot tv-support-dot-high'
+                                        : (parsed.pct >= 70 ? 'tv-support-dot tv-support-dot-mid' : 'tv-support-dot tv-support-dot-low');
+                                    var dot = element.append('circle')
+                                        .attr('class', dotCls)
+                                        .attr('r', parsed.pct >= 90 ? 4.8 : (parsed.pct >= 70 ? 4.3 : 3.9));
+                                    dot.append('title').text('Support: ' + parsed.formatted);
+                                }
+                            } else if (!textSel.empty()) {
+                                textSel
+                                    .style('font-size', supportFont + 'px')
+                                    .attr('dy', supportFont * 0.33)
+                                    .text(parsed.formatted);
+                                if (!passes) {
+                                    textSel.style('display', 'none');
+                                } else {
+                                    textSel.style('display', null)
+                                        .classed('tv-support-label', true)
+                                        .classed('tv-support-high', parsed.pct >= 90)
+                                        .classed('tv-support-mid', parsed.pct >= 70 && parsed.pct < 90)
+                                        .classed('tv-support-low', parsed.pct < 70);
+                                }
+                            }
+                        } else if (!textSel.empty()) {
+                            textSel
+                                .style('font-size', supportFont + 'px')
+                                .attr('dy', supportFont * 0.33);
                         }
                     }
                 }
@@ -615,6 +645,10 @@
 
     NGPTreeViewer.prototype.setNewick = function (rawNewick) {
         this.setPendingNewick(rawNewick);
+        if (this.enableUrlState && !this._urlStateApplied) {
+            this._urlStateApplied = true;
+            this._applyStateFromUrlHash();
+        }
         return this.rebuild();
     };
 
@@ -695,6 +729,7 @@
             };
         }
         this._drawScaleBar(1);
+        this._drawMetadataStrips();
         this._drawLegend();
         if (this.display.zoomBehavior) {
             var self = this;
@@ -951,24 +986,158 @@
         legend.attr('transform', 'translate(' + posX + ', 10)');
     };
 
+    NGPTreeViewer.prototype._drawMetadataStrips = function () {
+        if (!this.display || !this.display.svg) {
+            return;
+        }
+        var treeG = this.display.svg.select('.' + this.display.css_classes['tree-container']);
+        if (treeG.empty()) {
+            return;
+        }
+        treeG.selectAll('.tv-metadata-strips').remove();
+        if (!this.metadataStrips || !this.metadataStrips.length || this.display.radial() || this.display.unrooted()) {
+            return;
+        }
+        // Measure rightmost tip label x inside .phylotree-container
+        var maxRight = 0;
+        var tipNodes = [];
+        var treeNode = treeG.node();
+        if (!treeNode) {
+            return;
+        }
+        var leaves = this.display.phylotree.getTips();
+        var leafByName = {};
+        for (var i = 0; i < leaves.length; i++) {
+            var ln = leaves[i];
+            if (ln.data && ln.data.name) {
+                leafByName[ln.data.name] = ln;
+            }
+        }
+        var leafEls = treeNode.querySelectorAll('g.node[data-node-name]');
+        var ys = [];
+        for (var e = 0; e < leafEls.length; e++) {
+            var el = leafEls[e];
+            var nm = el.getAttribute('data-node-name');
+            if (!nm || !leafByName[nm]) continue;
+            try {
+                var bb = el.getBBox();
+                var m = el.getAttribute('transform') || '';
+                var tm = m.match(/translate\(\s*([-\d.]+)[,\s]+([-\d.]+)/);
+                var tx = tm ? parseFloat(tm[1]) : 0;
+                var ty = tm ? parseFloat(tm[2]) : (leafByName[nm].x || 0);
+                var rightEdge = tx + bb.x + bb.width;
+                if (rightEdge > maxRight) maxRight = rightEdge;
+                tipNodes.push({ name: nm, y: ty });
+                ys.push(ty);
+            } catch (err) {
+                // Skip if SVG is hidden
+            }
+        }
+        if (!tipNodes.length) {
+            return;
+        }
+        ys.sort(function (a, b) { return a - b; });
+        var minStep = 14;
+        if (ys.length > 1) {
+            var diffs = [];
+            for (var yi = 1; yi < ys.length; yi++) {
+                var d = ys[yi] - ys[yi - 1];
+                if (d > 1) diffs.push(d);
+            }
+            if (diffs.length) {
+                diffs.sort(function (a, b) { return a - b; });
+                minStep = Math.max(8, Math.min(24, diffs[Math.floor(diffs.length / 2)]));
+            }
+        }
+        var cellH = Math.max(6, minStep - 2);
+        var stripW = 13;
+        var stripGap = 4;
+        var startX = maxRight + 14;
+        var topY = ys[0];
+        var bottomY = ys[ys.length - 1];
+        var putHeadersBelow = topY < 36;
+
+        var stripsG = treeG.append('g').attr('class', 'tv-metadata-strips');
+        for (var s = 0; s < this.metadataStrips.length; s++) {
+            var strip = this.metadataStrips[s];
+            var colX = startX + s * (stripW + stripGap);
+            var hdrX = colX + stripW / 2;
+            var hdrY = putHeadersBelow ? (bottomY + cellH / 2 + 10) : (topY - cellH / 2 - 4);
+            var hdrText = putHeadersBelow
+                ? (strip.name.length > 3 ? strip.name.slice(0, 3) : strip.name)
+                : (strip.name.length > 14 ? strip.name.slice(0, 13) + '…' : strip.name);
+            var hdr = stripsG.append('text')
+                .attr('class', 'tv-strip-header')
+                .attr('x', hdrX)
+                .attr('y', hdrY)
+                .attr('text-anchor', putHeadersBelow ? 'middle' : 'start')
+                .text(hdrText);
+            if (!putHeadersBelow) {
+                hdr.attr('transform', 'rotate(-35,' + hdrX + ',' + hdrY + ')');
+            }
+            hdr.append('title').text(strip.name);
+
+            for (var t = 0; t < tipNodes.length; t++) {
+                var tn = tipNodes[t];
+                var entry = strip.values[tn.name];
+                if (!entry) continue;
+                var cell = stripsG.append('rect')
+                    .attr('class', 'tv-strip-cell')
+                    .attr('x', colX)
+                    .attr('y', tn.y - cellH / 2)
+                    .attr('width', stripW)
+                    .attr('height', cellH)
+                    .attr('rx', 2)
+                    .attr('fill', entry.color);
+                cell.append('title').text(tn.name + ' — ' + strip.name + ': ' + entry.label);
+            }
+        }
+    };
+
     NGPTreeViewer.prototype._drawLegend = function () {
         if (!this.display || !this.display.svg) {
             return;
         }
         var svg = this.display.svg;
         svg.selectAll('.tv-legend').remove();
-        if (!this.legendItems || !this.legendItems.length) {
-            return;
+        var sections = [];
+        if (this.legendItems && this.legendItems.length) {
+            sections.push({
+                title: this.legendTitle || 'Groups',
+                shape: 'circle',
+                items: this.legendItems.map(function (it) { return { label: it.group, color: it.color }; })
+            });
         }
-        var maxChars = this.legendTitle.length;
-        for (var i = 0; i < this.legendItems.length; i++) {
-            if (this.legendItems[i].group.length > maxChars) {
-                maxChars = this.legendItems[i].group.length;
+        if (this.metadataStrips && this.metadataStrips.length) {
+            for (var s = 0; s < this.metadataStrips.length; s++) {
+                var st = this.metadataStrips[s];
+                if (st.legend && st.legend.length) {
+                    sections.push({
+                        title: st.name,
+                        shape: 'rect',
+                        items: st.legend.slice(0, 10)
+                    });
+                }
             }
         }
-        var boxW = Math.max(108, Math.min(240, maxChars * 6.8 + 38));
-        var rowH = 18;
-        var boxH = 26 + this.legendItems.length * rowH + 6;
+        if (!sections.length) {
+            return;
+        }
+        var maxChars = 6;
+        var totalRows = 0;
+        for (var si = 0; si < sections.length; si++) {
+            if (sections[si].title.length > maxChars) maxChars = sections[si].title.length;
+            for (var ii = 0; ii < sections[si].items.length; ii++) {
+                if (sections[si].items[ii].label.length > maxChars) {
+                    maxChars = sections[si].items[ii].label.length;
+                }
+            }
+            totalRows += sections[si].items.length;
+        }
+        var boxW = Math.max(112, Math.min(240, maxChars * 6.8 + 38));
+        var rowH = 17;
+        var headerH = 22;
+        var boxH = 8 + sections.length * headerH + totalRows * rowH + (sections.length - 1) * 4;
         // Anchor to the visible viewport width (not options.width) so increasing W
         // never pushes the legend outside the viewport.
         var visibleW = this._getVisibleWidth();
@@ -986,22 +1155,41 @@
             .attr('width', boxW).attr('height', boxH)
             .attr('rx', 6);
 
-        g.append('text')
-            .attr('class', 'tv-legend-title')
-            .attr('x', 10).attr('y', 16)
-            .text(this.legendTitle);
-
-        for (var j = 0; j < this.legendItems.length; j++) {
-            var item = this.legendItems[j];
-            var y = 32 + j * rowH;
-            g.append('circle')
-                .attr('cx', 15).attr('cy', y - 4)
-                .attr('r', 4.5)
-                .attr('fill', item.color);
+        var curY = 16;
+        for (var sc = 0; sc < sections.length; sc++) {
+            var sec = sections[sc];
+            if (sc > 0) {
+                g.append('line')
+                    .attr('x1', 8).attr('x2', boxW - 8)
+                    .attr('y1', curY - 12).attr('y2', curY - 12)
+                    .attr('stroke', '#e2e8f0').attr('stroke-width', 1);
+            }
             g.append('text')
-                .attr('class', 'tv-legend-text')
-                .attr('x', 26).attr('y', y)
-                .text(item.group.length > 26 ? item.group.slice(0, 25) + '…' : item.group);
+                .attr('class', 'tv-legend-title')
+                .attr('x', 10).attr('y', curY)
+                .text(sec.title.length > 26 ? sec.title.slice(0, 25) + '…' : sec.title);
+            curY += 16;
+            for (var j = 0; j < sec.items.length; j++) {
+                var item = sec.items[j];
+                if (sec.shape === 'rect') {
+                    g.append('rect')
+                        .attr('x', 11).attr('y', curY - 9)
+                        .attr('width', 9).attr('height', 9)
+                        .attr('rx', 2)
+                        .attr('fill', item.color);
+                } else {
+                    g.append('circle')
+                        .attr('cx', 15).attr('cy', curY - 4)
+                        .attr('r', 4.5)
+                        .attr('fill', item.color);
+                }
+                g.append('text')
+                    .attr('class', 'tv-legend-text')
+                    .attr('x', 26).attr('y', curY)
+                    .text(item.label.length > 26 ? item.label.slice(0, 25) + '…' : item.label);
+                curY += rowH;
+            }
+            curY += 10;
         }
     };
 
@@ -1121,11 +1309,36 @@
         }
         // Skip header row if first cell isn't a tip name and second cell looks like a column title.
         var startIdx = 0;
+        var headerRow = null;
         if (rows.length > 1 && !tipMap[rows[0][0]] && !tipMap[rows[0][0].toLowerCase()]) {
+            headerRow = rows[0];
             this.legendTitle = rows[0][1] || 'Groups';
             startIdx = 1;
         } else {
             this.legendTitle = 'Groups';
+        }
+
+        // Detect whether column 3 is an explicit hex color (legacy 3-col mode) or extra metadata strips.
+        var maxCols = 0;
+        var col3IsHex = false;
+        for (var ci = startIdx; ci < rows.length; ci++) {
+            if (rows[ci].length > maxCols) maxCols = rows[ci].length;
+            if (rows[ci][2] && /^#[0-9a-fA-F]{3,8}$/.test(rows[ci][2])) {
+                col3IsHex = true;
+            }
+        }
+        var stripColCount = (!col3IsHex && maxCols >= 3) ? Math.min(maxCols - 2, 6) : 0;
+        var stripDefs = [];
+        for (var sc = 0; sc < stripColCount; sc++) {
+            var colIdx = 2 + sc;
+            stripDefs.push({
+                colIdx: colIdx,
+                name: (headerRow && headerRow[colIdx]) ? headerRow[colIdx] : ('Attr ' + (sc + 1)),
+                values: {},
+                colorMap: {},
+                colorCursor: (sc * 3 + 2) % METADATA_PALETTE.length,
+                legend: []
+            });
         }
 
         var groupColors = {};
@@ -1136,7 +1349,7 @@
         for (var r = startIdx; r < rows.length; r++) {
             var rawTaxon = rows[r][0];
             var grp = rows[r][1];
-            var explicitColor = (rows[r][2] && /^#[0-9a-fA-F]{3,8}$/.test(rows[r][2])) ? rows[r][2] : null;
+            var explicitColor = (col3IsHex && rows[r][2] && /^#[0-9a-fA-F]{3,8}$/.test(rows[r][2])) ? rows[r][2] : null;
             var resolved = tipMap[rawTaxon] || tipMap[rawTaxon.toLowerCase()];
             if (!resolved) continue;
             if (!groupColors[grp]) {
@@ -1144,20 +1357,42 @@
                 colorIdx++;
             }
             this.tipAnnotations[resolved] = {color: explicitColor || groupColors[grp], group: grp};
+            for (var sd = 0; sd < stripDefs.length; sd++) {
+                var def = stripDefs[sd];
+                var val = rows[r][def.colIdx];
+                if (!val) continue;
+                if (!def.colorMap[val]) {
+                    var c = /^#[0-9a-fA-F]{3,8}$/.test(val)
+                        ? val
+                        : METADATA_PALETTE[def.colorCursor % METADATA_PALETTE.length];
+                    def.colorMap[val] = c;
+                    def.colorCursor++;
+                    def.legend.push({label: val, color: c});
+                }
+                def.values[resolved] = {label: val, color: def.colorMap[val]};
+            }
             matched++;
         }
+
+        this.metadataStrips = stripDefs
+            .filter(function (d) { return d.legend.length > 0; })
+            .map(function (d) { return {name: d.name, values: d.values, legend: d.legend}; });
 
         this._rebuildLegendItems();
         if (this.display) {
             this.display.layout();
+            this._drawMetadataStrips();
             this._drawLegend();
         }
         if (matched === 0) {
             this._setAnnotateStatus('No taxon names matched the tree tips.', true);
         } else {
+            var stripMsg = this.metadataStrips.length
+                ? (' + ' + this.metadataStrips.length + ' metadata strip' + (this.metadataStrips.length === 1 ? '' : 's'))
+                : '';
             this._setAnnotateStatus(
                 'Matched ' + matched + '/' + totalTips + ' tips across ' + this.legendItems.length + ' group' +
-                (this.legendItems.length === 1 ? '' : 's') + '.',
+                (this.legendItems.length === 1 ? '' : 's') + stripMsg + '.',
                 false
             );
         }
@@ -1167,12 +1402,111 @@
     NGPTreeViewer.prototype.clearAnnotations = function () {
         this.tipAnnotations = {};
         this.legendItems = [];
+        this.metadataStrips = [];
         this.legendTitle = 'Groups';
         if (this.display) {
             this.display.layout();
+            this._drawMetadataStrips();
             this._drawLegend();
         }
         this._setAnnotateStatus('Annotations cleared.', false);
+    };
+
+    NGPTreeViewer.prototype.collapseLowSupport = function (cutoff, $button) {
+        if (!this.display || !this.display.phylotree) {
+            return 0;
+        }
+        var threshold = (cutoff !== undefined && cutoff !== null)
+            ? cutoff
+            : (this.supportThreshold > 0 ? this.supportThreshold : 70);
+        var phylo = this.display.phylotree;
+        var toCollapse = [];
+        phylo.nodes.each(function (n) {
+            if (!n || !n.parent || phylo.isLeafNode(n) || n.collapsed) {
+                return;
+            }
+            if (!n.data || !n.data.name) {
+                return;
+            }
+            var parsed = parseSupportValue(n.data.name, this.supportPercentScale);
+            if (parsed && parsed.pct < threshold) {
+                toCollapse.push(n);
+            }
+        }.bind(this));
+        // Collapse deepest nodes first so ancestors still find their children cleanly.
+        toCollapse.sort(function (a, b) { return b.depth - a.depth; });
+        var count = 0;
+        for (var i = 0; i < toCollapse.length; i++) {
+            try {
+                if (!toCollapse[i].collapsed) {
+                    this.display.toggleCollapse(toCollapse[i]);
+                    count++;
+                }
+            } catch (e) {
+                // Skip if already collapsed via ancestor
+            }
+        }
+        if (count > 0) {
+            this.display.update();
+            this._drawMetadataStrips();
+            this._drawLegend();
+            this._setAnnotateStatus('Collapsed ' + count + ' clade' + (count === 1 ? '' : 's') + ' with support <' + threshold + '%.', false);
+            if ($button && $button.length) {
+                flashButtonText($button, 'Collapsed ' + count);
+            }
+        } else {
+            this._setAnnotateStatus('No uncollapsed internal nodes with support <' + threshold + '%.', false);
+        }
+        return count;
+    };
+
+    NGPTreeViewer.prototype.expandAllClades = function () {
+        if (!this.display || !this.display.phylotree) {
+            return 0;
+        }
+        var count = 0;
+        var collapsed = [];
+        this.display.phylotree.nodes.each(function (n) {
+            if (n && n.collapsed) {
+                collapsed.push(n);
+            }
+        });
+        // Expand shallowest first so nested collapsed clades become visible too.
+        collapsed.sort(function (a, b) { return a.depth - b.depth; });
+        for (var i = 0; i < collapsed.length; i++) {
+            try {
+                if (collapsed[i].collapsed) {
+                    this.display.toggleCollapse(collapsed[i]);
+                    count++;
+                }
+            } catch (e) {}
+        }
+        if (count > 0) {
+            this.display.update();
+            this._drawMetadataStrips();
+            this._drawLegend();
+            this._setAnnotateStatus('Expanded ' + count + ' clade' + (count === 1 ? '' : 's') + '.', false);
+        } else {
+            this._setAnnotateStatus('No collapsed clades to expand.', false);
+        }
+        return count;
+    };
+
+    NGPTreeViewer.prototype.getOrderedTipNames = function () {
+        if (!this.display || !this.display.phylotree) {
+            return [];
+        }
+        var tips = this.display.phylotree.getTips();
+        var ordered = tips.slice().sort(function (a, b) {
+            return (a.x || 0) - (b.x || 0);
+        });
+        var names = [];
+        for (var i = 0; i < ordered.length; i++) {
+            if (ordered[i].data && ordered[i].data.name) {
+                names.push(ordered[i].data.name);
+            }
+        }
+        return names;
     };
 
     NGPTreeViewer.prototype._setAnnotateStatus = function (msg, isError) {
@@ -1214,8 +1548,140 @@
         this._syncToggleControl('support-values', this.options['internal-names']);
         if (this.$toolbar) {
             this.$toolbar.find('[data-tv-action="support-threshold"]').toggle(this.options['internal-names']);
+            this.$toolbar.find('[data-tv-action="support-style"]').toggle(this.options['internal-names']);
         }
         return this.rebuild();
+    };
+
+    NGPTreeViewer.prototype.setSupportStyle = function (style) {
+        this.supportStyle = (style === 'dots') ? 'dots' : 'numbers';
+        if (this.$toolbar) {
+            this.$toolbar.find('[data-tv-action="support-style"]').val(this.supportStyle);
+        }
+        if (this.options['internal-names']) {
+            return this.rebuild();
+        }
+        return this.display;
+    };
+
+    NGPTreeViewer.prototype.serializeViewState = function () {
+        var mode = this.options['is-radial'] ? 'circular' : (this.options['is-unrooted'] ? 'unrooted' : 'linear');
+        var state = {
+            l: mode,
+            c: this.isCladogram ? 1 : 0,
+            a: this.options['align-tips'] ? 1 : 0,
+            s: this.options['internal-names'] ? 1 : 0,
+            ss: this.supportStyle,
+            st: this.supportThreshold,
+            bl: this.showBranchLengths ? 1 : 0,
+            fs: this.options['font-size'],
+            ld: this.ladderizeDir || ''
+        };
+        if (Object.keys(this.tipAnnotations).length) {
+            state.ann = this.tipAnnotations;
+            state.lt = this.legendTitle;
+        }
+        if (this.metadataStrips && this.metadataStrips.length) {
+            state.ms = this.metadataStrips;
+        }
+        return state;
+    };
+
+    NGPTreeViewer.prototype.shareViewState = function ($button) {
+        try {
+            var json = JSON.stringify(this.serializeViewState());
+            var encoded = btoa(unescape(encodeURIComponent(json)))
+                .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+            var baseUrl = window.location.href.split('#')[0];
+            var shareUrl = baseUrl + '#tv=' + encoded;
+            if (window.history && typeof window.history.replaceState === 'function') {
+                window.history.replaceState(null, '', '#tv=' + encoded);
+            }
+            return copyTextToClipboard(shareUrl).then(function () {
+                flashButtonText($button, 'Link copied!');
+                return shareUrl;
+            });
+        } catch (e) {
+            flashButtonText($button, 'Error');
+            return $.Deferred().reject(e).promise();
+        }
+    };
+
+    NGPTreeViewer.prototype._applyStateFromUrlHash = function () {
+        var hash = window.location.hash || '';
+        if (hash.indexOf('#tv=') !== 0) {
+            return false;
+        }
+        try {
+            var b64 = hash.slice(4).replace(/-/g, '+').replace(/_/g, '/');
+            while (b64.length % 4) b64 += '=';
+            var json = decodeURIComponent(escape(atob(b64)));
+            var state = JSON.parse(json);
+            if (!state || typeof state !== 'object') return false;
+
+            if (state.l === 'circular' || state.l === 'unrooted' || state.l === 'linear') {
+                this.options['is-radial'] = (state.l === 'circular');
+                this.options['is-unrooted'] = (state.l === 'unrooted');
+                if (this.$toolbar) {
+                    this.$toolbar.find('[data-tv-action="layout"]').removeClass('active');
+                    this.$toolbar.find('[data-tv-action="layout"][data-tv-value="' + state.l + '"]').addClass('active');
+                }
+            }
+            if (state.c !== undefined) {
+                this.isCladogram = !!state.c;
+                this._syncToggleControl('cladogram', this.isCladogram);
+            }
+            if (state.a !== undefined) {
+                this.options['align-tips'] = !!state.a;
+                this._syncToggleControl('align-tips', this.options['align-tips']);
+            }
+            if (state.s !== undefined) {
+                this.options['internal-names'] = !!state.s;
+                this._syncToggleControl('support-values', this.options['internal-names']);
+                if (this.$toolbar) {
+                    this.$toolbar.find('[data-tv-action="support-threshold"]').toggle(this.options['internal-names']);
+                    this.$toolbar.find('[data-tv-action="support-style"]').toggle(this.options['internal-names']);
+                }
+            }
+            if (state.ss === 'dots' || state.ss === 'numbers') {
+                this.supportStyle = state.ss;
+                if (this.$toolbar) {
+                    this.$toolbar.find('[data-tv-action="support-style"]').val(this.supportStyle);
+                }
+            }
+            if (typeof state.st === 'number') {
+                this.supportThreshold = state.st;
+                if (this.$toolbar) {
+                    this.$toolbar.find('[data-tv-action="support-threshold"]').val(String(state.st));
+                }
+            }
+            if (state.bl !== undefined) {
+                this.showBranchLengths = !!state.bl;
+                this._syncToggleControl('branch-lengths', this.showBranchLengths);
+            }
+            if (typeof state.fs === 'number' && state.fs >= 6 && state.fs <= 40) {
+                this.options['font-size'] = state.fs;
+            }
+            if (state.ld === 'asc' || state.ld === 'desc') {
+                this.ladderizeDir = state.ld;
+                try {
+                    var t = new window.phylotree.phylotree(this.newick);
+                    ladderizeHierarchy(t.nodes, state.ld);
+                    this.newick = sanitizeNewick(t.getNewick());
+                } catch (e) {}
+            }
+            if (state.ann && typeof state.ann === 'object') {
+                this.tipAnnotations = state.ann;
+                this.legendTitle = state.lt || 'Groups';
+                this._rebuildLegendItems();
+            }
+            if (Array.isArray(state.ms)) {
+                this.metadataStrips = state.ms;
+            }
+            return true;
+        } catch (e) {
+            return false;
+        }
     };
 
     NGPTreeViewer.prototype.setSupportThreshold = function (pct) {
@@ -1524,6 +1990,11 @@
             '.tv-support-high { fill: #217362; font-weight: 600; }',
             '.tv-support-mid { fill: #b86d1f; font-weight: 600; }',
             '.tv-support-low { fill: #8b97a8; }',
+            '.internal-node circle.tv-support-dot-high, .tv-support-dot-high { fill: #217362 !important; stroke: #ffffff !important; stroke-width: 1.4 !important; }',
+            '.internal-node circle.tv-support-dot-mid, .tv-support-dot-mid { fill: #d98a3c !important; stroke: #ffffff !important; stroke-width: 1.4 !important; }',
+            '.internal-node circle.tv-support-dot-low, .tv-support-dot-low { fill: #ffffff !important; stroke: #64748b !important; stroke-width: 1.6 !important; }',
+            '.tv-strip-header { font-size: 9.5px; font-weight: 700; fill: #475569; font-family: system-ui, -apple-system, sans-serif; }',
+            '.tv-strip-cell { stroke: #ffffff; stroke-width: 0.8; }',
             '.tv-search-match { fill: #b85d00 !important; font-weight: 700 !important; }',
             '.tv-search-dim { opacity: 0.35; }',
             '.tv-legend-bg { fill: rgba(255, 255, 255, 0.92); stroke: #cbd5e1; stroke-width: 1; }',
@@ -1626,6 +2097,9 @@
         $tb.on('change.ngptv', '[data-tv-action="support-threshold"]', function () {
             self.setSupportThreshold(this.value);
         });
+        $tb.on('change.ngptv', '[data-tv-action="support-style"]', function () {
+            self.setSupportStyle(this.value);
+        });
 
         $tb.on('click.ngptv', '[data-tv-action="midpoint"]', function () {
             self.midpointReroot($(this));
@@ -1659,6 +2133,9 @@
         $tb.on('click.ngptv', '[data-tv-action="copy-tips"]', function () {
             self.copySelectedTipNames($(this));
         });
+        $tb.on('click.ngptv', '[data-tv-action="share-view"]', function () {
+            self.shareViewState($(this));
+        });
         $tb.on('click.ngptv', '[data-tv-action="export-svg"]', function () { self.exportSvg(); });
         $tb.on('click.ngptv', '[data-tv-action="export-png"]', function () { self.exportPng(); });
         $tb.on('click.ngptv', '[data-tv-action="export-nwk"]', function () { self.exportNewick(); });
@@ -1681,6 +2158,12 @@
         });
         $tb.on('click.ngptv', '[data-tv-action="reroot-selected"]', function () {
             self.rerootOnSelection($(this));
+        });
+        $tb.on('click.ngptv', '[data-tv-action="collapse-low-support"]', function () {
+            self.collapseLowSupport(undefined, $(this));
+        });
+        $tb.on('click.ngptv', '[data-tv-action="expand-all"]', function () {
+            self.expandAllClades();
         });
         $tb.on('click.ngptv', '[data-tv-action="clear-annotations"]', function () {
             self.clearAnnotations();

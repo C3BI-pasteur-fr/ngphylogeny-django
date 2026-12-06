@@ -3004,4 +3004,6 @@ class DownloadAllZipTest(TestCase):
         self.assertIn('Download all (.zip)', html)
         self.assertIn('/workspace/history/hist-zip-ui/download_all', html)
         self.assertNotIn('Suggested Materials', html)
+        self.assertIn('id="tree-preview-msa-link"', html)
+        self.assertIn('/data/displaytreemsa/d2/d1', html)
 

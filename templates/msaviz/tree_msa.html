@@ -1,0 +1,256 @@
+{% extends "display.html" %}
+{% load static %}
+
+{% block javascripts %}
+  {% include "include/tree_viewer_assets.html" %}
+  <link rel="stylesheet" type="text/css" href="{% static 'css/msa_viewer.css' %}"/>
+  <script src="{% static 'js/msa_viewer.js' %}"></script>
+  <style>
+    .treemsa-page {
+      padding: 6px 0 24px;
+    }
+    .treemsa-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .treemsa-header h3 {
+      margin: 0;
+      font-size: 19px;
+      font-weight: 700;
+      color: #1b3a57;
+    }
+    .treemsa-pane-card {
+      border: 1px solid #cbd5e1;
+      border-radius: 10px;
+      overflow: hidden;
+      background: #ffffff;
+    }
+    .treemsa-pane-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 12px;
+      background: #f8fafc;
+      border-bottom: 1px solid #e2e8f0;
+      font-size: 13px;
+      font-weight: 600;
+      color: #1b3a57;
+    }
+    .treemsa-page .msa-card {
+      border: none;
+      border-radius: 0;
+    }
+    .treemsa-page .msa-body {
+      height: 540px;
+    }
+    .treemsa-tip-hover {
+      fill: #d97706 !important;
+      font-weight: 700 !important;
+    }
+  </style>
+{% endblock %}
+
+{% block xl-content %}
+<div class="treemsa-page mt-3">
+  <div class="treemsa-header">
+    <div>
+      <h3><i class="bi bi-layout-split me-1 text-primary"></i> Linked Tree &amp; Alignment Viewer</h3>
+      <div class="small text-muted">
+        Alignment rows are automatically reordered to match the phylogenetic tree's tip order. Reroot or ladderize the tree to re-sync; hover any tip or row to cross-highlight.
+      </div>
+    </div>
+    <div class="d-flex flex-wrap align-items-center gap-2">
+      <div class="btn-group btn-group-sm" role="group" aria-label="Alignment row order">
+        <button type="button" id="treemsa-order-tree" class="btn btn-primary active">
+          <i class="bi bi-diagram-3 me-1"></i> Tree order
+        </button>
+        <button type="button" id="treemsa-order-orig" class="btn btn-outline-secondary">
+          <i class="bi bi-list-ol me-1"></i> Original order
+        </button>
+      </div>
+      <span id="treemsa-sync-badge" class="badge text-bg-light border text-muted fw-normal">Syncing...</span>
+    </div>
+  </div>
+
+  <div class="row g-3 align-items-stretch">
+    <div class="col-lg-5">
+      <div id="treemsa-tree-card" class="treemsa-pane-card h-100 d-flex flex-column">
+        <div class="treemsa-pane-header">
+          <span class="text-truncate"><i class="bi bi-diagram-3 me-1 text-primary"></i> {{ tree_name }}</span>
+          <a href="{% url 'display_tree' tree_id %}" class="btn btn-outline-secondary btn-sm py-0 px-2" style="font-size:11.5px;">Full tree</a>
+        </div>
+        {% include "include/tree_viewer_toolbar.html" with tv_compact=True tv_toolbar_id="treemsa-tree-toolbar" tv_font_size=11 tv_width=520 tv_width_max=2000 tv_height=540 tv_height_min=300 tv_height_max=2400 tv_height_step=20 %}
+        <div class="flex-grow-1 position-relative">
+          <div id="treemsa-tree-viewport" class="tree-viewer-viewport" style="height: 540px;"></div>
+        </div>
+      </div>
+    </div>
+    <div class="col-lg-7">
+      <div class="treemsa-pane-card h-100 d-flex flex-column">
+        <div class="treemsa-pane-header">
+          <span class="text-truncate"><i class="bi bi-text-left me-1 text-primary"></i> {{ msa_name }}</span>
+          <a href="{% url 'display_msa' msa_id %}" class="btn btn-outline-secondary btn-sm py-0 px-2" style="font-size:11.5px;">Full alignment</a>
+        </div>
+        <div id="treemsa-msa-root" class="flex-grow-1">
+          <div class="p-4 text-center text-muted small">
+            <i class="bi bi-arrow-clockwise spin me-1"></i> Loading alignment...
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  $(function () {
+    var rawNewick = "{{ newick_tree|escapejs }}";
+    var msaUrl = "{{ msa_raw_url|escapejs }}";
+    var msaViewer = null;
+    var orderByTree = true;
+    var hoveredTipName = null;
+
+    function syncMsaFromTree() {
+      if (!msaViewer || !treeViewer) return;
+      var badge = document.getElementById('treemsa-sync-badge');
+      var tipColors = {};
+      Object.keys(treeViewer.tipAnnotations || {}).forEach(function (k) {
+        if (treeViewer.tipAnnotations[k] && treeViewer.tipAnnotations[k].color) {
+          tipColors[k] = treeViewer.tipAnnotations[k].color;
+        }
+      });
+      msaViewer.setTipColors(tipColors);
+
+      if (orderByTree) {
+        var ordered = treeViewer.getOrderedTipNames();
+        var matched = msaViewer.setSequenceOrder(ordered);
+        if (badge) {
+          badge.textContent = 'Tree order (' + matched + '/' + msaViewer.seqs.length + ' matched)';
+        }
+      } else {
+        msaViewer.resetSequenceOrder();
+        if (badge) {
+          badge.textContent = 'Original FASTA order';
+        }
+      }
+    }
+
+    function linkedNodeStyler(element, nodeDatum) {
+      if (!this.phylotree.isLeafNode(nodeDatum)) return;
+      var nm = nodeDatum.data && nodeDatum.data.name;
+      var txt = element.select('text');
+      if (!txt.empty()) {
+        txt.classed('treemsa-tip-hover', !!(hoveredTipName && nm === hoveredTipName));
+      }
+      element
+        .on('mouseenter.treemsa', function () {
+          if (msaViewer && nm) {
+            msaViewer.setHighlightedSequence(nm, true);
+          }
+        })
+        .on('mouseleave.treemsa', function () {
+          if (msaViewer) {
+            msaViewer.setHighlightedSequence(null, false);
+          }
+        });
+    }
+
+    var treeViewer = new window.NGPTreeViewer({
+      container: '#treemsa-tree-viewport',
+      toolbar: '#treemsa-tree-toolbar',
+      fullscreenTarget: '#treemsa-tree-card',
+      cssUrl: "{% static 'phylotree-2.6.0/phylotree.css' %}",
+      width: 520,
+      height: 540,
+      minAutoHeight: 420,
+      maxAutoHeight: 2400,
+      fontSize: 11,
+      nodeStyler: linkedNodeStyler,
+      compactCopyFeedback: true,
+      exportFilename: 'linked_tree'
+    });
+
+    // Re-sync MSA order and clade color dots whenever the tree rebuilds or annotations change
+    var origRebuild = treeViewer.rebuild.bind(treeViewer);
+    treeViewer.rebuild = function () {
+      var res = origRebuild();
+      syncMsaFromTree();
+      return res;
+    };
+    var origColorClade = treeViewer.colorSelectedClade.bind(treeViewer);
+    treeViewer.colorSelectedClade = function (c, l) {
+      var r = origColorClade(c, l);
+      syncMsaFromTree();
+      return r;
+    };
+    var origApplyMeta = treeViewer.applyMetadataTable.bind(treeViewer);
+    treeViewer.applyMetadataTable = function (raw) {
+      var r = origApplyMeta(raw);
+      syncMsaFromTree();
+      return r;
+    };
+    var origClearAnn = treeViewer.clearAnnotations.bind(treeViewer);
+    treeViewer.clearAnnotations = function () {
+      var r = origClearAnn();
+      syncMsaFromTree();
+      return r;
+    };
+
+    treeViewer.setNewick(rawNewick);
+
+    fetch(msaUrl, { headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+      .then(function (r) {
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.text();
+      })
+      .then(function (fastaText) {
+        var root = document.getElementById('treemsa-msa-root');
+        msaViewer = new window.NGPMSAViewer(root, fastaText, {
+          colWidth: 13,
+          rowHeight: 20,
+          onSequenceHover: function (seqName) {
+            if (seqName === hoveredTipName) return;
+            hoveredTipName = seqName;
+            if (treeViewer.display) {
+              treeViewer.display.layout();
+            }
+          },
+          onSequenceClick: function (seqName) {
+            if (msaViewer && seqName) {
+              msaViewer.setHighlightedSequence(seqName, false);
+            }
+          }
+        });
+        syncMsaFromTree();
+      })
+      .catch(function (err) {
+        document.getElementById('treemsa-msa-root').innerHTML =
+          '<div class="alert alert-warning m-3 small">Could not load alignment (' + err.message + ').</div>';
+      });
+
+    var btnTree = document.getElementById('treemsa-order-tree');
+    var btnOrig = document.getElementById('treemsa-order-orig');
+    btnTree.addEventListener('click', function () {
+      orderByTree = true;
+      btnTree.classList.add('btn-primary', 'active');
+      btnTree.classList.remove('btn-outline-secondary');
+      btnOrig.classList.remove('btn-primary', 'active');
+      btnOrig.classList.add('btn-outline-secondary');
+      syncMsaFromTree();
+    });
+    btnOrig.addEventListener('click', function () {
+      orderByTree = false;
+      btnOrig.classList.add('btn-primary', 'active');
+      btnOrig.classList.remove('btn-outline-secondary');
+      btnTree.classList.remove('btn-primary', 'active');
+      btnTree.classList.add('btn-outline-secondary');
+      syncMsaFromTree();
+    });
+  });
+</script>
+{% endblock %}

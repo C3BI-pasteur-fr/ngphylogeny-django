@@ -182,11 +182,14 @@
                         <div class="mb-0">
                           <label class="form-label">Choose a file or paste content</label>
                           <input data-ext="fasta" name="file" type="file" class="form-control mb-2">
-                          <label for="id_blast_run" class="form-label mt-2">Blast runs</label>
+                          <label for="id_blast_run" class="form-label mt-2">
+                            Blast runs
+                            {% if selected_blast_run %}<span class="badge text-bg-success-subtle text-success border border-success-subtle ms-1 fw-normal">Pre-selected from BLAST</span>{% endif %}
+                          </label>
                           <select name="blastrun" class="form-select mb-2" id="id_blast_run">
                             <option value="--">--</option>
                             {% for bid, bname in blastruns %}
-                            <option value="{{bid}}">{{bname}} ({{bid}})</option>
+                            <option value="{{bid}}" {% if bid == selected_blast_run %}selected{% endif %}>{{bname}} ({{bid}})</option>
                             {% endfor %}
                           </select>
                           <label for="id_galaxyfile" class="form-label mt-2">Files in session</label>

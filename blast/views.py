@@ -11,6 +11,7 @@ from django.http import HttpResponse
 from .forms import BlastForm
 from .tasks import launch_ncbi_blast, launch_pasteur_blast, build_tree
 from .models import BlastRun, BlastSubject
+from workflows.models import Workflow
 
 import json
 
@@ -170,6 +171,14 @@ class BlastRunView(DetailView):
                 'full_length': metrics['full_length'],
             })
         context['hit_rows'] = hit_rows
+        context['total_seqs'] = len(hit_rows) + (1 if run.query_seq else 0)
+        context['base_workflows'] = list(
+            Workflow.objects.filter(
+                galaxy_server__current=True,
+                category='base',
+                deleted=False,
+            ).order_by('rank', 'name')
+        )
         return context
 
 

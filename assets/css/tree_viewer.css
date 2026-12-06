@@ -267,6 +267,39 @@ body.tree-viewer-fullscreen-open {
     fill: #8b97a8;
 }
 
+.internal-node circle.tv-support-dot-high,
+.tv-support-dot-high {
+    fill: #217362 !important;
+    stroke: #ffffff !important;
+    stroke-width: 1.4 !important;
+}
+
+.internal-node circle.tv-support-dot-mid,
+.tv-support-dot-mid {
+    fill: #d98a3c !important;
+    stroke: #ffffff !important;
+    stroke-width: 1.4 !important;
+}
+
+.internal-node circle.tv-support-dot-low,
+.tv-support-dot-low {
+    fill: #ffffff !important;
+    stroke: #64748b !important;
+    stroke-width: 1.6 !important;
+}
+
+.tv-strip-header {
+    font-size: 9.5px;
+    font-weight: 700;
+    fill: #475569;
+    font-family: system-ui, -apple-system, sans-serif;
+}
+
+.tv-strip-cell {
+    stroke: #ffffff;
+    stroke-width: 0.8;
+}
+
 .tv-search-match {
     fill: #b85d00 !important;
     font-weight: 700 !important;

@@ -111,6 +111,7 @@
     this.opts = opts || {};
 
     var parsed = parseFasta(this.rawFasta);
+    this.originalSeqs = parsed.seqs.slice();
     this.seqs = parsed.seqs;
     this.length = parsed.length;
     this.alphabet = detectAlphabet(this.seqs);
@@ -119,12 +120,15 @@
     this.conservation = colStats.conservation;
     this.gapFrac = colStats.gapFrac;
 
-    this.colWidth = 15;
-    this.rowHeight = 20;
+    this.colWidth = this.opts.colWidth || 15;
+    this.rowHeight = this.opts.rowHeight || 20;
     this.scheme = this.alphabet === 'DNA' || this.alphabet === 'RNA' ? 'nucleotide' : 'clustal';
     this.diffMode = false;
     this.searchQuery = '';
     this.matchedRows = {};
+    this.highlightedName = null;
+    this.tipColors = {};
+    this.isTreeOrdered = false;
 
     this._buildDom();
     this._bindEvents();
@@ -300,7 +304,15 @@
       self.render();
     });
 
-    // Hover inspector
+    // Hover inspector + optional linked-tree hover callback
+    var lastHoverSeq = null;
+    function notifyHover(name) {
+      if (name === lastHoverSeq) return;
+      lastHoverSeq = name;
+      if (typeof self.opts.onSequenceHover === 'function') {
+        self.opts.onSequenceHover(name);
+      }
+    }
     this.mainCanvas.addEventListener('mousemove', function (e) {
       var rect = self.mainCanvas.getBoundingClientRect();
       var x = e.clientX - rect.left + self.scrollEl.scrollLeft;
@@ -313,6 +325,29 @@
         var consPct = Math.round(self.conservation[col] * 100);
         var gapPct = Math.round(self.gapFrac[col] * 100);
         self.hoverEl.textContent = s.name + '  |  col ' + (col + 1) + '  |  ' + ch + '  |  cons ' + consPct + '%  |  gaps ' + gapPct + '%';
+        notifyHover(s.name);
+      } else {
+        notifyHover(null);
+      }
+    });
+    this.mainCanvas.addEventListener('mouseleave', function () { notifyHover(null); });
+    this.labelsCanvas.addEventListener('mousemove', function (e) {
+      var rect = self.labelsCanvas.getBoundingClientRect();
+      var y = e.clientY - rect.top + self.scrollEl.scrollTop;
+      var row = Math.floor(y / self.rowHeight);
+      if (row >= 0 && row < self.seqs.length) {
+        notifyHover(self.seqs[row].name);
+      } else {
+        notifyHover(null);
+      }
+    });
+    this.labelsCanvas.addEventListener('mouseleave', function () { notifyHover(null); });
+    this.labelsCanvas.addEventListener('click', function (e) {
+      var rect = self.labelsCanvas.getBoundingClientRect();
+      var y = e.clientY - rect.top + self.scrollEl.scrollTop;
+      var row = Math.floor(y / self.rowHeight);
+      if (row >= 0 && row < self.seqs.length && typeof self.opts.onSequenceClick === 'function') {
+        self.opts.onSequenceClick(self.seqs[row].name);
       }
     });
 
@@ -430,7 +465,7 @@
     for (var r = startRow; r < endRow; r++) {
       var y = r * this.rowHeight - scrollY;
       var seq = this.seqs[r].seq;
-      var isMatch = !!this.matchedRows[r];
+      var isMatch = !!this.matchedRows[r] || (this.highlightedName && this.seqs[r].name === this.highlightedName);
       for (var c = startCol; c < endCol; c++) {
         var x = c * this.colWidth - scrollX;
         var ch = seq.charAt(c);
@@ -510,7 +545,8 @@
 
     for (var lr = startRow; lr < endRow; lr++) {
       var ly = lr * this.rowHeight - scrollY;
-      var matched = !!this.matchedRows[lr];
+      var rawName = this.seqs[lr].name;
+      var matched = !!this.matchedRows[lr] || (this.highlightedName && rawName === this.highlightedName);
       if (matched) {
         lctx.fillStyle = '#fef3c7';
         lctx.fillRect(0, ly, lblW, this.rowHeight);
@@ -518,10 +554,19 @@
         lctx.fillStyle = '#f3f6fa';
         lctx.fillRect(0, ly, lblW, this.rowHeight);
       }
+      var dotColor = this.tipColors && this.tipColors[rawName];
+      var textX = 8;
+      if (dotColor) {
+        lctx.fillStyle = dotColor;
+        lctx.beginPath();
+        lctx.arc(11, ly + this.rowHeight / 2, 3.8, 0, Math.PI * 2);
+        lctx.fill();
+        textX = 20;
+      }
       lctx.fillStyle = matched ? '#92400e' : '#1b3a57';
-      var name = this.seqs[lr].name;
-      if (name.length > 23) name = name.slice(0, 22) + '…';
-      lctx.fillText(name, 8, ly + this.rowHeight / 2 + 0.5);
+      var maxLen = dotColor ? 21 : 23;
+      var name = rawName.length > maxLen ? rawName.slice(0, maxLen - 1) + '…' : rawName;
+      lctx.fillText(name, textX, ly + this.rowHeight / 2 + 0.5);
     }
 
     // 4. Minimap canvas (full conservation sparkline + viewport indicator)
@@ -551,6 +596,83 @@
       mctx.lineWidth = 1.5;
       mctx.strokeRect(vpX + 0.5, 0.5, vpW - 1, mapH - 1);
     }
+  };
+
+  NGPMSAViewer.prototype.setSequenceOrder = function (orderedNames) {
+    if (!Array.isArray(orderedNames) || !orderedNames.length) {
+      return 0;
+    }
+    var byExact = {};
+    var byLower = {};
+    for (var i = 0; i < this.originalSeqs.length; i++) {
+      var s = this.originalSeqs[i];
+      byExact[s.name] = s;
+      byLower[s.name.toLowerCase()] = s;
+    }
+    var reordered = [];
+    var used = {};
+    var matchedCount = 0;
+    for (var j = 0; j < orderedNames.length; j++) {
+      var key = orderedNames[j];
+      var found = byExact[key] || byLower[String(key || '').toLowerCase()];
+      if (found && !used[found.name]) {
+        reordered.push(found);
+        used[found.name] = true;
+        matchedCount++;
+      }
+    }
+    for (var k = 0; k < this.originalSeqs.length; k++) {
+      var orig = this.originalSeqs[k];
+      if (!used[orig.name]) {
+        reordered.push(orig);
+      }
+    }
+    this.seqs = reordered;
+    this.isTreeOrdered = matchedCount > 0;
+    this._recomputeSearchMatches();
+    this.render();
+    return matchedCount;
+  };
+
+  NGPMSAViewer.prototype.resetSequenceOrder = function () {
+    this.seqs = this.originalSeqs.slice();
+    this.isTreeOrdered = false;
+    this._recomputeSearchMatches();
+    this.render();
+  };
+
+  NGPMSAViewer.prototype._recomputeSearchMatches = function () {
+    this.matchedRows = {};
+    if (!this.searchQuery) return;
+    for (var i = 0; i < this.seqs.length; i++) {
+      if (this.seqs[i].name.toLowerCase().indexOf(this.searchQuery) !== -1) {
+        this.matchedRows[i] = true;
+      }
+    }
+  };
+
+  NGPMSAViewer.prototype.setHighlightedSequence = function (name, scrollToIt) {
+    this.highlightedName = name || null;
+    if (scrollToIt && this.highlightedName) {
+      for (var i = 0; i < this.seqs.length; i++) {
+        if (this.seqs[i].name === this.highlightedName || this.seqs[i].name.toLowerCase() === this.highlightedName.toLowerCase()) {
+          this.highlightedName = this.seqs[i].name;
+          var targetY = i * this.rowHeight;
+          var curTop = this.scrollEl.scrollTop;
+          var viewH = this.scrollEl.clientHeight || 400;
+          if (targetY < curTop || targetY + this.rowHeight > curTop + viewH) {
+            this.scrollEl.scrollTop = Math.max(0, targetY - viewH / 2 + this.rowHeight / 2);
+          }
+          break;
+        }
+      }
+    }
+    this.render();
+  };
+
+  NGPMSAViewer.prototype.setTipColors = function (colorMap) {
+    this.tipColors = colorMap || {};
+    this.render();
   };
 
   window.NGPMSAViewer = NGPMSAViewer;

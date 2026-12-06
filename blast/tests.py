@@ -612,3 +612,61 @@ class DeleteBlastSubjectViewTest(TestCase):
         mock_build_tree.delay.assert_called_once_with(run.id)
 
 
+class BlastSendToPhylogenyAndTreeSyncTest(TestCase):
+    """
+    Tests for Feature #1 (Send to Phylogeny dropdown + ?blast= preselection)
+    and Feature #2 (live tree <-> filter slider synchronization markup).
+    """
+
+    def test_blast_result_renders_send_to_phylogeny_dropdown_and_tree_sync(self):
+        from galaxy.models import Server
+        from workflows.models import Workflow
+
+        with patch('galaxy.models.requests.get',
+                   return_value=MagicMock(status_code=200,
+                                          json=lambda: {'version_major': '25.1'})):
+            server = Server.objects.create(url='http://fake-galaxy.example.org', current=True)
+        Workflow.objects.create(
+            galaxy_server=server, id_galaxy='wf_oc_1',
+            name='PhyML+SMS OneClick', category='base',
+            description='PhyML', slug='phyml-sms-oneclick', rank=1,
+        )
+
+        run = BlastRun.objects.create(
+            query_id='query_hba', query_seq='MVLSPADK', status=BlastRun.FINISHED,
+            tree='(query_hba:0.0,hit1:0.1,hit2:0.2);',
+        )
+        BlastSubject.objects.create(
+            subject_id='hit1', subject_seq='MVLSPADK', subject_fullseq='MVLSPADK', blastrun=run)
+        BlastSubject.objects.create(
+            subject_id='hit2', subject_seq='MVLS----', subject_fullseq='MVLS', blastrun=run)
+
+        response = self.client.get('/blast/%s' % run.id)
+        self.assertEqual(response.status_code, 200)
+        html = response.content.decode()
+        self.assertIn('id="blast-send-phylogeny-btn"', html)
+        self.assertIn('Send 3 seqs to Phylogeny', html)
+        self.assertIn('/workflows/oneclick/phyml-sms-oneclick?blast=%s' % run.id, html)
+        self.assertIn('/workflows/advanced/phyml-sms-oneclick?blast=%s' % run.id, html)
+        self.assertIn('/workflows/alacarte?blast=%s' % run.id, html)
+        self.assertIn('id="blast-tree-filter-badge"', html)
+        self.assertIn('__blastFilteredOutSet', html)
+
+    def test_upload_view_preselects_blast_run_from_query_param(self):
+        from django.test import RequestFactory
+        from data.views import UploadView
+
+        run = BlastRun.objects.create(
+            query_id='query_pre', query_seq='ACGT', status=BlastRun.FINISHED)
+        rf = RequestFactory()
+        req = rf.get('/workflows/oneclick/test?blast=%s' % run.id)
+        req.session = {}
+
+        view = UploadView()
+        view.request = req
+        kwargs = view.get_form_kwargs()
+        self.assertEqual(kwargs['initial']['blast_run'], str(run.id))
+        self.assertIn((str(run.id), 'query_pre'), kwargs['blastruns'])
+
+
+

@@ -742,10 +742,25 @@ class WorkspaceHistoryObjectMixin(SingleObjectMixin):
              if isinstance(f, dict) and f.get('extension') in ('nhx', 'nwk')
              and 'ok' in (f.get('state') or '')),
             None)
+        msa_candidates = [
+            f for f in history_content
+            if isinstance(f, dict) and f.get('extension') in ('fasta', 'fsa', 'msa', 'fna')
+            and 'ok' in (f.get('state') or '') and f.get('id')
+        ]
+        msa_candidates.sort(key=lambda f: f.get('hid', 0))
+        msa_dataset = (
+            next((f for f in reversed(msa_candidates) if f.get('hid', 0) > 1), None)
+            or (msa_candidates[-1] if msa_candidates else None)
+        )
         if tree_dataset and tree_dataset.get('id'):
             context['tree_preview_dataset_id'] = tree_dataset['id']
             context['tree_preview_url'] = reverse(
                 'display_raw', kwargs={'file_id': tree_dataset['id']})
+            if msa_dataset and msa_dataset.get('id'):
+                context['tree_msa_url'] = reverse(
+                    'display_tree_msa',
+                    kwargs={'tree_id': tree_dataset['id'], 'msa_id': msa_dataset['id']},
+                )
         return context
 
 
