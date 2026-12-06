@@ -735,7 +735,7 @@
   <div class="card-body">
     <div class="history-repro-row">
       <p class="history-repro-desc">
-        Download all output files with citations and methods in a single ZIP archive, or export an
+        Download all output files with citations in a single ZIP archive, or export an
         <a href="https://www.researchobject.org/ro-crate/" target="_blank">RO-Crate</a>
         machine-readable provenance record of this analysis.
       </p>
@@ -748,43 +748,6 @@
         </a>
       </div>
     </div>
-    {% if methods_text %}
-    <div class="mt-3 pt-3 border-top">
-      <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
-        <span class="run-info-label mb-0"><i class="bi bi-blockquote-left"></i> Suggested Materials &amp; Methods</span>
-        <button type="button" id="copy-methods-btn" class="btn btn-outline-secondary btn-sm history-header-btn">
-          <i class="bi bi-clipboard me-1"></i> Copy
-        </button>
-      </div>
-      <div id="history-methods-text" class="p-2 px-3 rounded border bg-light small text-dark" style="line-height: 1.55;">{{ methods_text }}</div>
-    </div>
-    <script>
-      (function () {
-        var btn = document.getElementById('copy-methods-btn');
-        var box = document.getElementById('history-methods-text');
-        if (!btn || !box) return;
-        btn.addEventListener('click', function () {
-          var txt = (box.textContent || '').trim();
-          var done = function () {
-            var orig = btn.innerHTML;
-            btn.innerHTML = '<i class="bi bi-check-lg text-success me-1"></i> Copied';
-            setTimeout(function () { btn.innerHTML = orig; }, 1800);
-          };
-          if (navigator.clipboard && navigator.clipboard.writeText) {
-            navigator.clipboard.writeText(txt).then(done);
-          } else {
-            var ta = document.createElement('textarea');
-            ta.value = txt;
-            document.body.appendChild(ta);
-            ta.select();
-            document.execCommand('copy');
-            document.body.removeChild(ta);
-            done();
-          }
-        });
-      })();
-    </script>
-    {% endif %}
   </div>
 </div>
 {% endif %}

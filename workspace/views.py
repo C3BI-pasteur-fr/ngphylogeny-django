@@ -529,79 +529,11 @@ def _safe_zip_filename(hid, name, ext, used_names):
     return candidate
 
 
-def build_methods_text(wsph, dataset_tool_ids, tool_names):
-    """
-    Generate a concise, publication-ready Materials & Methods paragraph from
-    the ordered tools executed in a finished WorkspaceHistory.
-    """
-    content = getattr(wsph, 'history_content', None)
-    if content is None:
-        content = _parse_history_json(wsph.history_content_json, [])
-    steps = [f for f in content if isinstance(f, dict)] if isinstance(content, list) else []
-    steps.sort(key=lambda f: f.get('hid', 0))
-
-    seen_tools = []
-    seen_set = set()
-    for f in steps:
-        ds_id = f.get('id')
-        tid = (dataset_tool_ids or {}).get(ds_id)
-        if not tid or tid == 'upload1' or tid in seen_set:
-            continue
-        seen_set.add(tid)
-        seen_tools.append(tid)
-
-    local_tools = {
-        t.id_galaxy: t
-        for t in Tool.objects.filter(id_galaxy__in=seen_tools).prefetch_related('toolflag_set')
-    }
-
-    flag_phrases = {
-        'algn': 'multiple sequence alignment with',
-        'clean': 'alignment curation with',
-        'tree': 'phylogenetic tree inference with',
-        'visu': 'tree rendering with',
-        'boot': 'branch support computation with',
-        'conve': 'format conversion with',
-    }
-    clauses = []
-    generic_tools = []
-    for tid in seen_tools:
-        t = local_tools.get(tid)
-        display_name = (t.name if t else None) or (tool_names or {}).get(tid) or tid
-        version = (t.version if t and t.version else '').strip()
-        label = f'{display_name} (v{version})' if version else display_name
-
-        matched_flag = None
-        if t:
-            for fl in t.toolflag_set.all():
-                if fl.name in flag_phrases:
-                    matched_flag = fl.name
-                    break
-        if matched_flag:
-            clauses.append(f'{flag_phrases[matched_flag]} {label}')
-        else:
-            generic_tools.append(label)
-
-    sentences = [
-        'Phylogenetic analysis was performed using the NGPhylogeny.fr web service '
-        '(Lemoine et al., 2019, Nucleic Acids Research, 47:W260-W265).'
-    ]
-    if clauses:
-        if len(clauses) == 1:
-            body = clauses[0]
-        else:
-            body = ', '.join(clauses[:-1]) + ', and ' + clauses[-1]
-        sentences.append(f'The analysis workflow combined {body}.')
-    if generic_tools:
-        sentences.append('Additional processing used ' + ', '.join(generic_tools) + '.')
-    return ' '.join(sentences)
-
-
 @connection_galaxy
 def export_all_zip(request, history_id):
     """
     Download a single ZIP archive bundling every completed visible output
-    dataset from this history alongside citations.bib, methods.txt, and
+    dataset from this history alongside citations.bib and
     ro-crate-metadata.json.
     """
     gi = request.galaxy
@@ -619,14 +551,13 @@ def export_all_zip(request, history_id):
         gi, galaxy_server, w.history, dataset_ids)
 
     buf = io.BytesIO()
-    used_names = {'ro-crate-metadata.json', 'methods.txt', 'citations.bib'}
+    used_names = {'ro-crate-metadata.json', 'citations.bib'}
     max_total_bytes = 100 * 1024 * 1024
     written_bytes = 0
 
     with zipfile.ZipFile(buf, 'w', zipfile.ZIP_DEFLATED) as zf:
         metadata = build_rocrate_metadata(w, dataset_tool_ids, tool_names)
         zf.writestr('ro-crate-metadata.json', json.dumps(metadata, indent=2))
-        zf.writestr('methods.txt', build_methods_text(w, dataset_tool_ids, tool_names) + '\n')
 
         bib_lines = []
         for tid in set(dataset_tool_ids.values()):
@@ -829,12 +760,6 @@ class HistoryDetailView(WorkspaceHistoryObjectMixin, DetailView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         context['run_info'] = build_history_run_info(self.object)
-        if self.object.finished and not self.object.deleted:
-            context['methods_text'] = build_methods_text(
-                self.object,
-                context.get('dataset_tool_ids'),
-                context.get('tool_names'),
-            )
         return context
 
 

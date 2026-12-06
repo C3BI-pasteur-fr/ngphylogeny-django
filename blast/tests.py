@@ -551,3 +551,43 @@ class BlastHitMetricsAndFilterViewTest(TestCase):
         self.assertIn('100.0% id', html)
         self.assertIn('25.0% cov', html)
 
+
+class DeleteBlastSubjectViewTest(TestCase):
+    """
+    Regression test for DeleteBlastSubjectView (/blast/subject/<pk>/delete):
+    same Django 4.x+ BaseDeleteView/FormMixin bug as DeleteBlastRunViewTest -
+    clicking Remove (GET) forwarded to post() with an unbound form and
+    500'd with TemplateDoesNotExist: blast/blastsubject_confirm_delete.html.
+    """
+
+    def _make_run_with_subject(self):
+        run = BlastRun.objects.create(
+            query_id='q1', query_seq='ACGT', status=BlastRun.FINISHED,
+            tree='(q1:0.1,s1:0.1);',
+        )
+        subj = BlastSubject.objects.create(
+            subject_id='s1', subject_seq='ACGT', subject_fullseq='ACGT',
+            blastrun=run,
+        )
+        return run, subj
+
+    @patch('blast.views.build_tree')
+    def test_get_deletes_subject_queues_tree_rebuild_and_redirects(self, mock_build_tree):
+        run, subj = self._make_run_with_subject()
+        response = self.client.get('/blast/subject/%s/delete' % subj.id)
+        self.assertRedirects(response, '/blast/%s' % run.id)
+        self.assertFalse(BlastSubject.objects.filter(pk=subj.pk).exists())
+        run.refresh_from_db()
+        self.assertEqual(run.tree, '')
+        self.assertEqual(run.status, BlastRun.RUNNING)
+        mock_build_tree.delay.assert_called_once_with(run.id)
+
+    @patch('blast.views.build_tree')
+    def test_post_deletes_subject_queues_tree_rebuild_and_redirects(self, mock_build_tree):
+        run, subj = self._make_run_with_subject()
+        response = self.client.post('/blast/subject/%s/delete' % subj.id)
+        self.assertRedirects(response, '/blast/%s' % run.id)
+        self.assertFalse(BlastSubject.objects.filter(pk=subj.pk).exists())
+        mock_build_tree.delay.assert_called_once_with(run.id)
+
+

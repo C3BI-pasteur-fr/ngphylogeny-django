@@ -169,22 +169,34 @@ class BlastRunView(DetailView):
 
 
 class DeleteBlastSubjectView(DeleteView):
+    """
+    No confirmation template - both GET and POST delete the single hit
+    directly, mark the parent BlastRun as RUNNING, and queue build_tree.
+    Same Django 4.x+ BaseDeleteView/FormMixin fix as DeleteBlastRunView
+    below (calling self.post() from get() built an unbound form whose
+    form_invalid() tried to render a nonexistent confirmation template,
+    producing a 500 TemplateDoesNotExist).
+    """
     model = BlastSubject
     success_url = 'blast_view'
 
-    def get_success_url(self):
-        """ Go to the BlastRun page"""
-        blastrun = self.object.blastrun
-        """ And relaunch the pseudo tree building """
+    def get(self, request, *args, **kwargs):
+        return self._delete_and_redirect()
+
+    def post(self, request, *args, **kwargs):
+        return self._delete_and_redirect()
+
+    def _delete_and_redirect(self):
+        subject = self.get_object()
+        blastrun = subject.blastrun
+        subject.delete()
         blastrun.tree = ""
         blastrun.status = blastrun.RUNNING
         blastrun.save()
         build_tree.delay(blastrun.id)
-        return reverse_lazy(self.success_url, kwargs={'pk': blastrun.id})
-
-    def get(self, request, *args, **kwargs):
-        """ No confirmation template """
-        return self.post(request, *args, **kwargs)
+        return HttpResponseRedirect(
+            reverse_lazy(self.success_url, kwargs={'pk': blastrun.id})
+        )
 
 
 class DeleteBlastSequences(View):

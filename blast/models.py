@@ -163,6 +163,8 @@ class BlastRun(models.Model):
 
     def build_nj_tree(self):
         dm = self.distance_matrix()
+        if len(dm) < 2:
+            return ""
         constructor = DistanceTreeConstructor()
         tree = constructor.nj(dm)
         treeio = StringIO()

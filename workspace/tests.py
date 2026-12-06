@@ -2886,9 +2886,9 @@ class HistoryRunInfoTest(TestCase):
         self.assertIn('hist-view', html)
 
 
-class MethodsAndDownloadAllTest(TestCase):
+class DownloadAllZipTest(TestCase):
     """
-    Tests for build_methods_text(), export_all_zip() (/workspace/history/<id>/download_all),
+    Tests for export_all_zip() (/workspace/history/<id>/download_all)
     and the Reproducibility & Export card on finished histories.
     """
 
@@ -2913,46 +2913,7 @@ class MethodsAndDownloadAllTest(TestCase):
                 galaxy_server=self.server, id_galaxy=id_galaxy,
                 name=name, version=version, description=description)
 
-    def test_build_methods_text_uses_tool_flags_and_versions(self):
-        from tools.models import ToolFlag
-        from workspace.views import build_methods_text
-
-        t_mafft = self._make_tool('tool_mafft', 'MAFFT', '7.407', 'Aligner')
-        t_bmge = self._make_tool('tool_bmge', 'BMGE', '1.12', 'Cleaner')
-        t_phyml = self._make_tool('tool_phyml', 'PhyML', '3.3', 'Tree')
-
-        fl_algn = ToolFlag.objects.create(name='algn', verbose_name='Alignment')
-        fl_clean = ToolFlag.objects.create(name='clean', verbose_name='Curation')
-        fl_tree = ToolFlag.objects.create(name='tree', verbose_name='Tree inference')
-        fl_algn.tool.add(t_mafft)
-        fl_clean.tool.add(t_bmge)
-        fl_tree.tool.add(t_phyml)
-
-        h = WorkspaceHistory.objects.create(
-            history='hist-methods', name='Methods run', email='',
-            monitored=True, finished=True, deleted=False,
-            source_ip='127.0.0.1', workflow_category='OneClick',
-            galaxy_server=self.server,
-            history_content_json=json.dumps([
-                {'id': 'd1', 'hid': 1, 'name': 'in.fa', 'state': 'ok'},
-                {'id': 'd2', 'hid': 2, 'name': 'aln.fa', 'state': 'ok'},
-                {'id': 'd3', 'hid': 3, 'name': 'clean.fa', 'state': 'ok'},
-                {'id': 'd4', 'hid': 4, 'name': 'tree.nwk', 'state': 'ok'},
-            ]),
-            history_info_json=json.dumps({'id': 'hist-methods'}))
-
-        text = build_methods_text(
-            h,
-            {'d1': 'upload1', 'd2': 'tool_mafft', 'd3': 'tool_bmge', 'd4': 'tool_phyml'},
-            {'tool_mafft': 'MAFFT', 'tool_bmge': 'BMGE', 'tool_phyml': 'PhyML'},
-        )
-        self.assertIn('NGPhylogeny.fr web service', text)
-        self.assertIn('multiple sequence alignment with MAFFT (v7.407)', text)
-        self.assertIn('alignment curation with BMGE (v1.12)', text)
-        self.assertIn('phylogenetic tree inference with PhyML (v3.3)', text)
-        self.assertNotIn('upload1', text)
-
-    def test_export_all_zip_bundles_datasets_methods_citations_and_rocrate(self):
+    def test_export_all_zip_bundles_datasets_citations_and_rocrate(self):
         from tools.models import Citation
 
         t_mafft = self._make_tool('tool_mafft_zip', 'MAFFT', '7.407', 'Aligner')
@@ -3011,18 +2972,17 @@ class MethodsAndDownloadAllTest(TestCase):
         zf = zipfile.ZipFile(io.BytesIO(response.content))
         names = set(zf.namelist())
         self.assertIn('ro-crate-metadata.json', names)
-        self.assertIn('methods.txt', names)
+        self.assertNotIn('methods.txt', names)
         self.assertIn('citations.bib', names)
         self.assertIn('01_Aligned_sequences.fasta', names)
         self.assertIn('03_Final_tree.nwk', names)
         self.assertNotIn('02_Hidden_tmp.txt', names)
         self.assertEqual(zf.read('01_Aligned_sequences.fasta'), b'>s1\nACGT\n')
-        self.assertIn('NGPhylogeny.fr', zf.read('methods.txt').decode())
         self.assertIn('katoh2013', zf.read('citations.bib').decode())
 
-    def test_history_detail_renders_download_all_and_methods_for_finished_run(self):
+    def test_history_detail_renders_download_all_for_finished_run(self):
         WorkspaceHistory.objects.create(
-            history='hist-methods-ui', name='Finished UI', email='',
+            history='hist-zip-ui', name='Finished UI', email='',
             monitored=True, finished=True, deleted=False,
             source_ip='127.0.0.1', workflow_category='OneClick',
             galaxy_server=self.server,
@@ -3032,17 +2992,16 @@ class MethodsAndDownloadAllTest(TestCase):
                 {'id': 'd2', 'hid': 2, 'name': 'tree.nwk', 'state': 'ok',
                  'visible': True, 'extension': 'nwk'},
             ]),
-            history_info_json=json.dumps({'id': 'hist-methods-ui'}))
+            history_info_json=json.dumps({'id': 'hist-zip-ui'}))
 
         with patch('bioblend.galaxy.histories.HistoryClient.show_dataset_provenance',
                    return_value={'tool_id': 'mafft'}), \
              patch('workspace.views.updateworkspacestatus.delay'):
             response = self.client.get(
-                reverse('history_detail', kwargs={'history_id': 'hist-methods-ui'}))
+                reverse('history_detail', kwargs={'history_id': 'hist-zip-ui'}))
         self.assertEqual(response.status_code, 200)
         html = response.content.decode()
         self.assertIn('Download all (.zip)', html)
-        self.assertIn('/workspace/history/hist-methods-ui/download_all', html)
-        self.assertIn('Suggested Materials &amp; Methods', html)
-        self.assertIn('id="copy-methods-btn"', html)
+        self.assertIn('/workspace/history/hist-zip-ui/download_all', html)
+        self.assertNotIn('Suggested Materials', html)
 
