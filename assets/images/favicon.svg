@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <defs>
+    <linearGradient id="ngp-bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#2f5a84"/>
+      <stop offset="100%" stop-color="#183550"/>
+    </linearGradient>
+  </defs>
+  <!-- Rounded badge background -->
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="url(#ngp-bg)"/>
+
+  <!-- Clean rooted phylogenetic tree (((1,2),(3,4)),5) -->
+  <g fill="none" stroke="#ffffff" stroke-width="3.8" stroke-linecap="round" stroke-linejoin="round">
+    <!-- Root stem -->
+    <path d="M10 39 H18"/>
+    <!-- Root split: ingroup (y=27) vs outgroup (y=52) -->
+    <path d="M18 27 V52"/>
+    <!-- Outgroup branch -->
+    <path d="M18 52 H48"/>
+    <!-- Ingroup stem -->
+    <path d="M18 27 H28"/>
+    <!-- Ingroup split: top clade (y=17) vs middle clade (y=37) -->
+    <path d="M28 17 V37"/>
+    <!-- Top clade (tips at y=12 and y=22) -->
+    <path d="M28 17 H37"/>
+    <path d="M37 12 V22"/>
+    <path d="M37 12 H48"/>
+    <path d="M37 22 H48"/>
+    <!-- Middle clade (tips at y=32 and y=42) -->
+    <path d="M28 37 H37"/>
+    <path d="M37 32 V42"/>
+    <path d="M37 32 H48"/>
+    <path d="M37 42 H48"/>
+  </g>
+
+  <!-- Clade-colored tip nodes (matching NGPhylogeny palette) -->
+  <circle cx="50" cy="12" r="4.0" fill="#45d1b0"/>
+  <circle cx="50" cy="22" r="4.0" fill="#45d1b0"/>
+  <circle cx="50" cy="32" r="4.0" fill="#f3ad52"/>
+  <circle cx="50" cy="42" r="4.0" fill="#f3ad52"/>
+  <circle cx="50" cy="52" r="4.0" fill="#8cc0ee"/>
+
+  <!-- Subtle root node accent -->
+  <circle cx="10" cy="39" r="2.5" fill="#ffffff"/>
+</svg>

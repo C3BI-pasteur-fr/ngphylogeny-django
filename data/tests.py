@@ -862,3 +862,19 @@ class DisplayTreeMsaViewTest(TestCase):
         self.assertNotIn('Loading ...', html)
 
 
+class FaviconTest(TestCase):
+    def test_home_page_includes_favicon_links(self):
+        response = self.client.get(reverse('home'))
+        self.assertEqual(response.status_code, 200)
+        html = response.content.decode()
+        self.assertIn('images/favicon.svg', html)
+        self.assertIn('images/favicon.ico', html)
+        self.assertIn('images/apple-touch-icon.png', html)
+
+    def test_root_favicon_ico_redirects_to_static_asset(self):
+        response = self.client.get('/favicon.ico')
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(response['Location'].endswith('images/favicon.ico'))
+
+
+
