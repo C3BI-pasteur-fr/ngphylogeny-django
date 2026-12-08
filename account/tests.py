@@ -1,3 +1,4 @@
+from datetime import datetime, timezone as dt_timezone
 from unittest.mock import Mock, patch
 
 from django.contrib.auth.models import User
@@ -64,6 +65,18 @@ class AccountCreationFormTest(TestCase):
         form.is_valid()
         self.assertIn('password2', form.errors)
 
+    def test_rejects_username_shorter_than_minimum(self):
+        for short_name in ('a', 'ab', 'abc'):
+            form = AccountCreationForm(data=self._data(username=short_name))
+            form.is_valid()
+            self.assertIn('username', form.errors, short_name)
+
+    def test_accepts_username_at_minimum_length(self):
+        form = AccountCreationForm(
+            data=self._data(username='a' * AccountCreationForm.MIN_USERNAME_LENGTH))
+        form.is_valid()
+        self.assertNotIn('username', form.errors)
+
     def test_a_fully_valid_submission_passes_as_a_whole(self):
         # Unlike the old django-simple-captcha field, a proof-of-work
         # challenge can genuinely be solved in a test (that's the whole
@@ -101,6 +114,8 @@ class AccountCreateViewTest(TestCase):
         response = self.client.get(reverse('create_account'))
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'id_username')
+        self.assertContains(
+            response, 'minlength="%d"' % AccountCreationForm.MIN_USERNAME_LENGTH)
         self.assertContains(response, 'id_email')
 
     @override_settings(NGPHYLO_ACCOUNT_CREATION_ENABLED=True)
@@ -128,12 +143,7 @@ class AccountCreateViewTest(TestCase):
         self.assertEqual(response.status_code, 302)
         self.assertEqual(response.url, reverse('account'))
 
-    def test_a_real_signup_then_lands_logged_in_on_the_account_page(self):
-        # End-to-end confirmation that create_history() (workspace/
-        # views.py) would now correctly attribute a workflow run to
-        # this account: get_or_create()'d UserProfile is present, and
-        # the resulting session is a real authenticated one, not just
-        # form_valid()'s own isolated behavior above.
+    def test_a_real_signup_creates_user_profile_with_created_date(self):
         saved = User.objects.create_user(
             username='carol', email='carol@example.org',
             password='pw123456789')
@@ -145,10 +155,22 @@ class AccountCreateViewTest(TestCase):
         form.looks_like_spam.return_value = False
         view.form_valid(form)
 
-        self.assertFalse(UserProfile.objects.filter(user=saved).exists())
-        # UserProfile itself is only get_or_create()'d lazily on the
-        # /account page (AccountDetailView.get_context_data() above) -
-        # not by signing up alone.
+        profile = UserProfile.objects.get(user=saved)
+        self.assertIsNotNone(profile.created_date)
+
+    def test_account_page_shows_creation_date_and_backfills_from_date_joined(self):
+        joined = datetime(2024, 3, 15, 10, 30, tzinfo=dt_timezone.utc)
+        user = User.objects.create_user(
+            username='legacyuser', email='legacy@example.org',
+            password='pw123456789', date_joined=joined)
+        self.client.login(username='legacyuser', password='pw123456789')
+
+        response = self.client.get(reverse('account'))
+
+        self.assertEqual(response.status_code, 200)
+        profile = UserProfile.objects.get(user=user)
+        self.assertEqual(profile.created_date, joined)
+        self.assertContains(response, 'Account created on 2024-03-15')
 
 
 class AccountCreationDisabledTest(TestCase):

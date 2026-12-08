@@ -98,6 +98,7 @@ class AccountCreateView(AccountCreationGateMixin, CreateView):
                 "We couldn't verify this sign-up. Please try again.")
             return self.form_invalid(form)
         response = super().form_valid(form)
+        UserProfile.objects.get_or_create(user=self.object)
         # login() needs to know which backend authenticated this user -
         # normally set by authenticate(), which isn't called here since
         # the account was just created directly (its password is
@@ -164,8 +165,13 @@ class AccountDetailView(LoginRequiredMixin, TemplateView):
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context['profile'] = UserProfile.objects.get_or_create(
-            user=self.request.user)[0]
+        profile, created = UserProfile.objects.get_or_create(
+            user=self.request.user)
+        if created and self.request.user.date_joined:
+            UserProfile.objects.filter(pk=profile.pk).update(
+                created_date=self.request.user.date_joined)
+            profile.created_date = self.request.user.date_joined
+        context['profile'] = profile
         context['galaxy_server'] = Server.objects.filter(
             current=True).first()
         context['histories'] = (
