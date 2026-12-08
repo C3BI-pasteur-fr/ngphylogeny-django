@@ -436,6 +436,38 @@ class GalaxyUnavailableTest(TestCase):
         self.assertTemplateUsed(
             response, 'workflows/galaxy_unavailable.html')
 
+    def test_workflow_views_do_not_mask_401_or_403_as_503_outage(self):
+        """
+        Regression test: Galaxy returning 401/403 (e.g. an invalid or
+        dropped API key after a Galaxy upgrade) used to be swallowed by
+        WorkflowListView/WorkflowFormView/WorkflowAdvancedFormView as a
+        503 "server temporarily unavailable" without logging the error.
+        """
+        urls = [
+            reverse('workflow_oneclick_list'),
+            reverse('workflows_advanced'),
+            reverse('workflow_oneclick_form', kwargs={'slug': self.workflow.slug}),
+            reverse('workflows_advanced_fullsteps', kwargs={'slug': self.workflow.slug}),
+        ]
+        for status_code in (401, 403):
+            with patch(
+                'bioblend.galaxy.workflows.WorkflowClient.show_workflow',
+                side_effect=ConnectionError(
+                    'GET: error %d: {"err_msg": "Provided API key is not valid."}' % status_code,
+                    status_code=status_code)):
+                for url in urls:
+                    with self.assertRaises(ConnectionError, msg='%s (%d)' % (url, status_code)):
+                        self.client.get(url)
+
+    def test_outage_warning_logs_exception_details(self):
+        with self._galaxy_unreachable(), \
+             self.assertLogs('workflows.views.generic', level='WARNING') as cm:
+            response = self.client.get(reverse('workflow_oneclick_list'))
+        self.assertEqual(response.status_code, 503)
+        self.assertTrue(
+            any('ConnectionError' in line and 'Site Maintenance' in line for line in cm.output),
+            cm.output)
+
 
 class WorkflowMakerMissingObjectTest(TestCase):
     """

@@ -12,7 +12,6 @@ from django.db.models import Q
 
 from data.views import UploadView
 from galaxy.decorator import connection_galaxy
-from galaxy.outage import GALAXY_UNREACHABLE_EXCEPTIONS
 from workflows.models import Workflow, WorkflowStepInformation
 from workspace.views import create_history
 from tools.models import Tool
@@ -26,19 +25,25 @@ from utils import biofile
 
 logger = logging.getLogger(__name__)
 
-def galaxy_unavailable_response(request):
+
+def galaxy_unavailable_response(request, exception=None):
     """
-    A plain, friendly 503 page instead of a 500 - see the workflow list/
-    form views below, which call this whenever a page load's own direct
-    Galaxy call(s) fail with GALAXY_UNREACHABLE_EXCEPTIONS. NGPhylogeny.fr
+    A plain, friendly 503 page instead of a 500 - called by
+    GalaxyUnavailableMiddleware whenever a request's Galaxy call fails
+    with a real outage (see galaxy.outage.is_galaxy_outage). NGPhylogeny.fr
     does no computation of its own (see CLAUDE.md's "What this is") - a
     Galaxy outage genuinely means these pages can't be shown at all, so
     this isn't a bug to recover from, just a clearer response than the
     generic templates/500.html for a case that's expected to happen and
     resolve on its own.
     """
-    logger.warning(
-        "Galaxy server unreachable while serving %s", request.path)
+    if exception is not None:
+        logger.warning(
+            "Galaxy server unreachable while serving %s (%s: %.300s)",
+            request.path, type(exception).__name__, exception)
+    else:
+        logger.warning(
+            "Galaxy server unreachable while serving %s", request.path)
     return render(
         request, 'workflows/galaxy_unavailable.html', status=503)
 
@@ -65,11 +70,6 @@ class WorkflowListView(ListView):
     def get_queryset(self):
         return self.workflow_list
 
-    def get(self, request, *args, **kwargs):
-        try:
-            return super().get(request, *args, **kwargs)
-        except GALAXY_UNREACHABLE_EXCEPTIONS:
-            return galaxy_unavailable_response(request)
 
 @method_decorator(connection_galaxy, name="dispatch")
 class WorkflowFormView(UploadView, DetailView):
@@ -79,12 +79,6 @@ class WorkflowFormView(UploadView, DetailView):
     #model = Workflow
     template_name = 'workflows/workflows_form.html'
     restricted_toolset = None
-
-    def get(self, request, *args, **kwargs):
-        try:
-            return super().get(request, *args, **kwargs)
-        except GALAXY_UNREACHABLE_EXCEPTIONS:
-            return galaxy_unavailable_response(request)
 
     def get_context_data(self, **kwargs):
         gi = self.request.galaxy

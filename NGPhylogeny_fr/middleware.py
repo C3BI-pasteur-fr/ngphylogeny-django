@@ -103,5 +103,5 @@ class GalaxyUnavailableMiddleware:
 
     def process_exception(self, request, exception):
         if is_galaxy_outage(exception):
-            return galaxy_unavailable_response(request)
+            return galaxy_unavailable_response(request, exception=exception)
         return None
