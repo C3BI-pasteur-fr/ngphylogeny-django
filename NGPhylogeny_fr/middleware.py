@@ -1,4 +1,5 @@
 from django.conf import settings
+from django.http import Http404
 from django.template.response import TemplateResponse
 
 from galaxy.outage import is_galaxy_outage
@@ -80,6 +81,30 @@ class UploadSizeLimitMiddleware:
             content_length = 0
         if content_length > limit:
             return TemplateResponse(request, '413.html', status=413).render()
+        return self.get_response(request)
+
+
+class AdminAccessMiddleware:
+    """
+    Hides Django's /admin/ site behind settings.NGPHYLO_ADMIN_ENABLED
+    (env var NGPHYLO_ADMIN_ENABLED / GitLab CI/CD variable ADMIN_ENABLED,
+    off by default). When disabled, any /admin or /admin/* request raises
+    Http404 so the site behaves as if no admin route exists, while
+    keeping admin.site.urls registered in URLconf so URL reversing stays
+    safe and flipping the env var re-enables admin without code changes.
+
+    Placed before CommonMiddleware so APPEND_SLASH doesn't 301-redirect
+    /admin to /admin/ (leaking that the route exists) when disabled.
+    """
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        if (not settings.NGPHYLO_ADMIN_ENABLED
+                and (request.path == '/admin'
+                     or request.path.startswith('/admin/'))):
+            raise Http404()
         return self.get_response(request)
 
 

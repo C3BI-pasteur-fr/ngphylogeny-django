@@ -100,7 +100,7 @@
                 </a>
             </li>
             {% endif %}
-            {% if request.user.is_superuser %}
+            {% if request.user.is_superuser and admin_enabled %}
             <li class="nav-item user">
                 <a class="nav-link" href="{% url 'admin:index' %}" title="Admin">
                     <i class="bi bi-wrench"></i>

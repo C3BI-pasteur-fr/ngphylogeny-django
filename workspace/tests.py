@@ -690,14 +690,14 @@ class DailyReportViewTest(TestCase):
     def test_anonymous_user_is_redirected_to_login(self):
         response = self.client.get('/workspace/report')
         self.assertEqual(response.status_code, 302)
-        self.assertIn('/admin/login/', response.url)
+        self.assertIn('/account/login', response.url)
 
     def test_non_staff_user_is_redirected_to_login(self):
         User.objects.create_user('regularuser', password='pw')
         self.client.login(username='regularuser', password='pw')
         response = self.client.get('/workspace/report')
         self.assertEqual(response.status_code, 302)
-        self.assertIn('/admin/login/', response.url)
+        self.assertIn('/account/login', response.url)
 
     def test_staff_user_sees_the_report(self):
         User.objects.create_user('staffuser', password='pw', is_staff=True)
@@ -759,14 +759,14 @@ class RunningJobsViewTest(TestCase):
     def test_anonymous_user_is_redirected_to_login(self):
         response = self.client.get('/workspace/running')
         self.assertEqual(response.status_code, 302)
-        self.assertIn('/admin/login/', response.url)
+        self.assertIn('/account/login', response.url)
 
     def test_non_staff_user_is_redirected_to_login(self):
         User.objects.create_user('regularuser', password='pw')
         self.client.login(username='regularuser', password='pw')
         response = self.client.get('/workspace/running')
         self.assertEqual(response.status_code, 302)
-        self.assertIn('/admin/login/', response.url)
+        self.assertIn('/account/login', response.url)
 
     def test_staff_user_sees_running_jobs_oldest_first_with_step_counts(self):
         User.objects.create_user('staffuser', password='pw', is_staff=True)

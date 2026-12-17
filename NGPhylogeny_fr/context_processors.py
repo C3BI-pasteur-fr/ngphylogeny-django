@@ -22,3 +22,7 @@ def git_commit(request):
 
 def max_upload(request):
     return {'max_upload_mb': settings.NGPHYLO_MAX_UPLOAD_MB}
+
+
+def admin_enabled(request):
+    return {'admin_enabled': settings.NGPHYLO_ADMIN_ENABLED}

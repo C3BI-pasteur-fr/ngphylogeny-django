@@ -67,13 +67,14 @@ def _parse_history_json(raw, default):
         return default
 
 
-@staff_member_required
+@staff_member_required(login_url='login')
 def daily_report_view(request):
     """
     Web view of the same daily workflow-usage report emailed by
     workspace.tasks.send_daily_report (see workspace/reports.py) - admin/
-    staff only (@staff_member_required redirects to the admin login page,
-    same as the Django admin itself, for anyone not logged in as staff).
+    staff only (@staff_member_required redirects to /account/login for
+    anyone not logged in as staff, so staff access keeps working even
+    when Django admin is disabled via NGPHYLO_ADMIN_ENABLED=False).
 
     Cached (see build_report_web_context()) - ?refresh=1 bypasses that
     for anyone who wants to force an immediate up-to-date render.
@@ -209,7 +210,7 @@ def build_history_run_info(wsph, now=None):
     }
 
 
-@staff_member_required
+@staff_member_required(login_url='login')
 def running_jobs_view(request):
     """
     Live admin/staff-only view of everything currently running - both

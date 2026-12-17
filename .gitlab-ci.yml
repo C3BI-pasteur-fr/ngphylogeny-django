@@ -216,6 +216,10 @@ build:
 #     default for now (see that view's own docstring). Left unset/
 #     anything else, GET/POST /account/create both serve a 503
 #     "temporarily unavailable" page instead.
+#   - ADMIN_ENABLED (plain, optional): "true" re-enables Django's
+#     /admin/ interface (NGPhylogeny_fr/middleware.py's
+#     AdminAccessMiddleware). Left unset/anything else, /admin/* returns
+#     404 and the navbar admin link is hidden.
 #   - WORKSPACE_RETENTION_DAYS (plain, optional): days a finished
 #     workspace history is kept before workspace.tasks.
 #     deleteoldgalaxyhistory's daily cleanup removes it (workspace/

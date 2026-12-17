@@ -196,6 +196,12 @@ dict). Off by default, meaning BLAST runs go to NCBI's public server.
 serve a 503 "temporarily unavailable" page instead, and the login page
 hides both links.
 
+`NGPHYLO_ADMIN_ENABLED=True` re-enables Django's `/admin/` interface (on
+Kubernetes, the `ADMIN_ENABLED` GitLab CI/CD variable). Off by default
+(see `NGPhylogeny_fr/middleware.py`'s `AdminAccessMiddleware`): `/admin/*`
+returns 404 and the navbar wrench link is hidden, while staff-only views
+(`/workspace/report`, `/workspace/running`) still work via `/account/login`.
+
 `NGPHYLO_WORKSPACE_RETENTION_DAYS` sets how many days a finished analysis
 is kept before `workspace.tasks.deleteoldgalaxyhistory`'s daily cleanup
 removes it (`workspace/models.py`'s `WorkspaceHistory.RETENTION_DAYS`) -

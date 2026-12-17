@@ -96,6 +96,9 @@ MIDDLEWARE = [
     # Before anything that would read the request body.
     'NGPhylogeny_fr.middleware.UploadSizeLimitMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
+    # Before CommonMiddleware so APPEND_SLASH doesn't 301-redirect /admin
+    # to /admin/ (leaking that the route exists) when admin is disabled.
+    'NGPhylogeny_fr.middleware.AdminAccessMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
@@ -123,6 +126,7 @@ TEMPLATES = [
                 'django.contrib.messages.context_processors.messages',
                 'NGPhylogeny_fr.context_processors.git_commit',
                 'NGPhylogeny_fr.context_processors.max_upload',
+                'NGPhylogeny_fr.context_processors.admin_enabled',
             ],
         },
     },
@@ -279,6 +283,12 @@ NGPHYLO_MAINTENANCE_ALTERNATE_URL = os.environ.get(
 # AccountCreateView.dispatch(), which reads this directly.
 NGPHYLO_ACCOUNT_CREATION_ENABLED = (
     os.environ.get('NGPHYLO_ACCOUNT_CREATION_ENABLED', '').lower() == 'true')
+
+# "true" (case-insensitive, same reasoning as NGPHYLO_MAINTENANCE_MODE
+# above) re-enables Django's /admin/ site - off by default so /admin/*
+# returns 404 (see NGPhylogeny_fr/middleware.py's AdminAccessMiddleware).
+NGPHYLO_ADMIN_ENABLED = (
+    os.environ.get('NGPHYLO_ADMIN_ENABLED', '').lower() == 'true')
 
 if EMAIL_PORT:
     # Truthy check, not "is not None": docker-compose.yml/

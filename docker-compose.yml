@@ -56,6 +56,9 @@ x-django-env: &django-env
   # AccountCreateView) - off by default for now, see that view's own
   # docstring.
   NGPHYLO_ACCOUNT_CREATION_ENABLED: "${NGPHYLO_ACCOUNT_CREATION_ENABLED:-False}"
+  # "True" re-enables Django's /admin/ site - off by default (404), see
+  # NGPhylogeny_fr/middleware.py's AdminAccessMiddleware.
+  NGPHYLO_ADMIN_ENABLED: "${NGPHYLO_ADMIN_ENABLED:-False}"
   # Days a finished workspace history is kept before
   # workspace.tasks.deleteoldgalaxyhistory's daily cleanup removes it -
   # see workspace/models.py's WorkspaceHistory.RETENTION_DAYS.

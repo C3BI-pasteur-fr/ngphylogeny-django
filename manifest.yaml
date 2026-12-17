@@ -232,6 +232,11 @@ spec:
             # isn't set), account creation stays off (503).
             - name: NGPHYLO_ACCOUNT_CREATION_ENABLED
               value: "${ACCOUNT_CREATION_ENABLED}"
+            # web-only - NGPhylogeny_fr/middleware.py's AdminAccessMiddleware
+            # hides /admin/* behind a 404 unless "true". Left unset/empty
+            # (the default when ADMIN_ENABLED isn't set), Django admin stays off.
+            - name: NGPHYLO_ADMIN_ENABLED
+              value: "${ADMIN_ENABLED}"
             # Also set on celery-worker (workspace.tasks.
             # deleteoldgalaxyhistory, which actually enforces this, runs
             # there) - not on celery-beat/init, which never evaluate

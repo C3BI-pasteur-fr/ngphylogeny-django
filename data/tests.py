@@ -877,4 +877,44 @@ class FaviconTest(TestCase):
         self.assertTrue(response['Location'].endswith('images/favicon.ico'))
 
 
+class AdminAccessMiddlewareTest(TestCase):
+    """
+    NGPHYLO_ADMIN_ENABLED (off by default) hides Django's /admin/ site
+    behind a 404 and removes the navbar wrench link, while letting an
+    operator turn it back on via env var (ADMIN_ENABLED in GitLab CI/CD).
+    """
+
+    def test_admin_returns_404_by_default_even_for_superuser(self):
+        User.objects.create_superuser('su', 'su@example.org', 'pw123456789')
+        self.client.login(username='su', password='pw123456789')
+        for path in ('/admin', '/admin/', '/admin/login/'):
+            response = self.client.get(path)
+            self.assertEqual(response.status_code, 404, path)
+
+    @override_settings(DEBUG=False, ALLOWED_HOSTS=['testserver'])
+    def test_admin_404_renders_custom_404_template_in_prod_mode(self):
+        response = self.client.get('/admin/')
+        self.assertEqual(response.status_code, 404)
+        self.assertTemplateUsed(response, '404.html')
+
+    def test_navbar_hides_admin_link_when_disabled(self):
+        User.objects.create_superuser('su', 'su@example.org', 'pw123456789')
+        self.client.login(username='su', password='pw123456789')
+        response = self.client.get(reverse('home'))
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, 'href="/admin/"')
+
+    @override_settings(NGPHYLO_ADMIN_ENABLED=True)
+    def test_admin_is_reachable_and_linked_when_enabled(self):
+        login_resp = self.client.get('/admin/login/')
+        self.assertEqual(login_resp.status_code, 200)
+
+        User.objects.create_superuser('su', 'su@example.org', 'pw123456789')
+        self.client.login(username='su', password='pw123456789')
+        self.assertEqual(self.client.get('/admin/').status_code, 200)
+        home = self.client.get(reverse('home'))
+        self.assertContains(home, 'href="/admin/"')
+
+
+
 
