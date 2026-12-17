@@ -19,6 +19,41 @@
     X: '#cbd5e1', '-': '#ffffff', '.': '#ffffff'
   };
 
+  // Taylor (1997) amino acid color scheme (W.R. Taylor, Protein Eng. 10:743-746;
+  // matches Jalview and the previous BioJS MSAViewer palette)
+  var TAYLOR_COLORS = {
+    A: '#ccff00', R: '#0000ff', N: '#cc00ff', D: '#ff0000', C: '#ffff00',
+    Q: '#ff00cc', E: '#ff0066', G: '#ff9900', H: '#0066ff', I: '#66ff00',
+    L: '#33ff00', K: '#6600ff', M: '#00ff00', F: '#00ff66', P: '#ffcc00',
+    S: '#ff3300', T: '#ff6600', W: '#00ccff', Y: '#00ffcc', V: '#99ff00',
+    B: '#ffffff', X: '#ffffff', Z: '#ffffff', '-': '#ffffff', '.': '#ffffff'
+  };
+
+  var DARK_BG_COLORS = {
+    '#4caf50': true, '#e05a47': true, '#3b82c4': true,
+    '#f04040': true, '#c048c0': true,
+    '#0000ff': true, '#6600ff': true, '#0066ff': true, '#cc00ff': true,
+    '#ff0000': true, '#ff0066': true, '#ff3300': true, '#ff00cc': true
+  };
+
+  var PROTEIN_SCHEMES = { clustal: true, taylor: true, hydro: true, identity: true };
+  var PROTEIN_SCHEME_STORAGE_KEY = 'ngp_msa_protein_scheme';
+
+  function loadSavedProteinScheme() {
+    try {
+      var saved = window.localStorage && window.localStorage.getItem(PROTEIN_SCHEME_STORAGE_KEY);
+      if (saved && PROTEIN_SCHEMES[saved]) return saved;
+    } catch (e) {}
+    return 'clustal';
+  }
+
+  function saveProteinScheme(scheme) {
+    if (!PROTEIN_SCHEMES[scheme]) return;
+    try {
+      if (window.localStorage) window.localStorage.setItem(PROTEIN_SCHEME_STORAGE_KEY, scheme);
+    } catch (e) {}
+  }
+
   // Kyte-Doolittle hydropathy (-4.5 hydrophilic blue -> +4.5 hydrophobic red/amber)
   var HYDRO_VALS = {
     I: 4.5, V: 4.2, L: 3.8, F: 2.8, C: 2.5, M: 1.9, A: 1.8, G: -0.4, T: -0.7,
@@ -122,7 +157,11 @@
 
     this.colWidth = this.opts.colWidth || 15;
     this.rowHeight = this.opts.rowHeight || 20;
-    this.scheme = this.alphabet === 'DNA' || this.alphabet === 'RNA' ? 'nucleotide' : 'clustal';
+    this.scheme = this.opts.scheme || (
+      this.alphabet === 'DNA' || this.alphabet === 'RNA'
+        ? 'nucleotide'
+        : loadSavedProteinScheme()
+    );
     this.diffMode = false;
     this.searchQuery = '';
     this.matchedRows = {};
@@ -140,6 +179,7 @@
     if (this.diffMode && ch === this.consensus[col]) return '#f8fafc';
     if (this.scheme === 'nucleotide') return NT_COLORS[ch] || '#e2e8f0';
     if (this.scheme === 'clustal') return CLUSTAL_COLORS[ch] || '#e2e8f0';
+    if (this.scheme === 'taylor') return TAYLOR_COLORS[ch] || '#e2e8f0';
     if (this.scheme === 'hydro') return hydroColor(ch);
     if (this.scheme === 'identity') {
       if (ch !== this.consensus[col]) return '#f8fafc';
@@ -156,7 +196,7 @@
     if (ch === '-' || ch === '.') return '#94a3b8';
     if (this.diffMode && ch === this.consensus[col]) return '#cbd5e1';
     if (this.scheme === 'identity' && ch === this.consensus[col] && this.conservation[col] >= 0.7) return '#ffffff';
-    if (bg === '#4caf50' || bg === '#e05a47' || bg === '#3b82c4' || bg === '#f04040' || bg === '#c048c0') return '#ffffff';
+    if (DARK_BG_COLORS[bg]) return '#ffffff';
     return '#1e293b';
   };
 
@@ -173,9 +213,10 @@
             '<label class="small text-muted mb-0 fw-semibold">Colors:</label>' +
             '<select class="form-select form-select-sm" data-msa="scheme" style="width:auto;">' +
               '<option value="clustal"' + (this.scheme === 'clustal' ? ' selected' : '') + '>ClustalX (Protein)</option>' +
+              '<option value="taylor"' + (this.scheme === 'taylor' ? ' selected' : '') + '>Taylor (Protein)</option>' +
               '<option value="nucleotide"' + (this.scheme === 'nucleotide' ? ' selected' : '') + '>Nucleotide</option>' +
-              '<option value="hydro">Hydrophobicity</option>' +
-              '<option value="identity">Consensus identity</option>' +
+              '<option value="hydro"' + (this.scheme === 'hydro' ? ' selected' : '') + '>Hydrophobicity</option>' +
+              '<option value="identity"' + (this.scheme === 'identity' ? ' selected' : '') + '>Consensus identity</option>' +
             '</select>' +
             '<button type="button" class="btn btn-outline-secondary btn-sm" data-msa="diff" aria-pressed="false" title="Show dots where residues match consensus">Diff mode</button>' +
           '</div>' +
@@ -263,6 +304,9 @@
 
     this.root.querySelector('[data-msa="scheme"]').addEventListener('change', function () {
       self.scheme = this.value;
+      if (self.alphabet !== 'DNA' && self.alphabet !== 'RNA') {
+        saveProteinScheme(self.scheme);
+      }
       self.render();
     });
 
