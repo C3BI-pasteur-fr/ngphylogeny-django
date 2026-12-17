@@ -246,12 +246,32 @@ spec:
             - name: NGPHYLO_WORKSPACE_RETENTION_DAYS
               value: "${WORKSPACE_RETENTION_DAYS}"
             # web-only - utils/powcaptcha.py's challenge generation only
-            # ever runs inside a request (surveys/account form rendering
-            # and validation), never in a Celery task. Left unset/empty
-            # (the default when POW_CAPTCHA_DIFFICULTY isn't set),
-            # settings/base.py falls back to 5.
+            # ever runs inside a request (all public forms), never in a
+            # Celery task. Left unset/empty (the default when
+            # POW_CAPTCHA_DIFFICULTY isn't set), settings/base.py falls back to 5.
             - name: NGPHYLO_POW_CAPTCHA_DIFFICULTY
               value: "${POW_CAPTCHA_DIFFICULTY}"
+            # web-only - cache-backed per-IP rate limits and active-job
+            # concurrency caps (utils/ratelimit.py). All optional: empty
+            # falls back to settings/base.py defaults (enabled=true,
+            # login=10/20 per 15m, pw_reset=5 per 15m, concurrent=10,
+            # submissions=30/hr, fetcher=60/min).
+            - name: NGPHYLO_RATE_LIMITS_ENABLED
+              value: "${RATE_LIMITS_ENABLED}"
+            - name: NGPHYLO_LOGIN_MAX_FAILURES
+              value: "${LOGIN_MAX_FAILURES}"
+            - name: NGPHYLO_LOGIN_MAX_FAILURES_PER_IP
+              value: "${LOGIN_MAX_FAILURES_PER_IP}"
+            - name: NGPHYLO_LOGIN_RATE_WINDOW_SECONDS
+              value: "${LOGIN_RATE_WINDOW_SECONDS}"
+            - name: NGPHYLO_PASSWORD_RESET_MAX_PER_WINDOW
+              value: "${PASSWORD_RESET_MAX_PER_WINDOW}"
+            - name: NGPHYLO_MAX_CONCURRENT_JOBS_PER_IP
+              value: "${MAX_CONCURRENT_JOBS_PER_IP}"
+            - name: NGPHYLO_MAX_SUBMISSIONS_PER_HOUR
+              value: "${MAX_SUBMISSIONS_PER_HOUR}"
+            - name: NGPHYLO_FETCHER_RATE_LIMIT_PER_MIN
+              value: "${FETCHER_RATE_LIMIT_PER_MIN}"
             - name: DJANGO_SETTINGS_MODULE
               # Explicit on every single container below, not left to
               # manage.py's own default (settings.local, DEBUG=True) -
@@ -722,6 +742,11 @@ metadata:
     # Only a backstop: dev's ingress ignores it, and
     # UploadSizeLimitMiddleware is what enforced the cap there.
     nginx.ingress.kubernetes.io/proxy-body-size: "51m"
+    # Outer volumetric shield before traffic hits uWSGI workers (generous
+    # enough for normal page loads + static assets + AJAX polling).
+    nginx.ingress.kubernetes.io/limit-rps: "20"
+    nginx.ingress.kubernetes.io/limit-burst-multiplier: "5"
+    nginx.ingress.kubernetes.io/limit-connections: "30"
 spec:
   rules:
     - host: ${PUBLIC_URL}

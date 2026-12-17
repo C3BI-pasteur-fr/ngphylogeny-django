@@ -2,9 +2,11 @@ from django import forms
 from crispy_forms.helper import FormHelper
 
 from .models import BlastRun
+from utils.antispam import HONEYPOT_FIELD
+from utils.powcaptcha import PowCaptchaFormMixin
 
 
-class BlastForm(forms.Form):
+class BlastForm(PowCaptchaFormMixin, forms.Form):
     sequence = forms.CharField(
         label='Query sequence (FASTA or raw)',
         widget=forms.Textarea(attrs={
@@ -66,3 +68,7 @@ class BlastForm(forms.Form):
         self.helper = FormHelper()
         self.helper.form_tag = False
         super(BlastForm, self).__init__(*args, **kwargs)
+        self.fields[HONEYPOT_FIELD] = forms.CharField(
+            required=False, label='',
+            widget=forms.TextInput(
+                attrs={'autocomplete': 'off', 'tabindex': '-1'}))

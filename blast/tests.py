@@ -56,6 +56,30 @@ class BlastViewTest(TestCase):
 
     @patch('blast.views.launch_ncbi_blast')
     def test_post_saves_submitted_parameters_immediately(self, mock_launch):
+        from utils.powcaptcha import make_pow_proof
+        payload = {
+            'sequence': '>q1\nACGTACGTACGT\n',
+            'server': BlastRun.NCBI,
+            'program': 'blastn',
+            'database': 'nt',
+            'hitslimit': 50,
+            'evalue': 0.001,
+            'coverage': 0.6,
+            'email': '',
+        }
+        payload.update(make_pow_proof(difficulty=1))
+        response = self.client.post('/blast/', payload)
+        self.assertEqual(response.status_code, 302)
+        run = BlastRun.objects.get()
+        self.assertEqual(run.blastprog, 'blastn')
+        self.assertEqual(run.database, 'nt')
+        self.assertEqual(run.maxseqs, 50)
+        self.assertAlmostEqual(run.evalue, 0.001)
+        self.assertAlmostEqual(run.coverage, 0.6)
+        mock_launch.delay.assert_called_once()
+
+    @patch('blast.views.launch_ncbi_blast')
+    def test_post_without_pow_is_rejected(self, mock_launch):
         response = self.client.post('/blast/', {
             'sequence': '>q1\nACGTACGTACGT\n',
             'server': BlastRun.NCBI,
@@ -66,14 +90,9 @@ class BlastViewTest(TestCase):
             'coverage': 0.6,
             'email': '',
         })
-        self.assertEqual(response.status_code, 302)
-        run = BlastRun.objects.get()
-        self.assertEqual(run.blastprog, 'blastn')
-        self.assertEqual(run.database, 'nt')
-        self.assertEqual(run.maxseqs, 50)
-        self.assertAlmostEqual(run.evalue, 0.001)
-        self.assertAlmostEqual(run.coverage, 0.6)
-        mock_launch.delay.assert_called_once()
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(BlastRun.objects.count(), 0)
+        mock_launch.delay.assert_not_called()
 
 
 class DeleteBlastRunViewTest(TestCase):

@@ -389,6 +389,25 @@ NGPHYLO_PASTEUR_BLAST_STALE_HOURS = int(
 NGPHYLO_POW_CAPTCHA_DIFFICULTY = int(
     os.environ.get('NGPHYLO_POW_CAPTCHA_DIFFICULTY') or '5')
 
+# Cache-backed per-IP rate limits and active-job concurrency caps
+# (utils/ratelimit.py). All tunable via env vars without code changes.
+NGPHYLO_RATE_LIMITS_ENABLED = (
+    os.environ.get('NGPHYLO_RATE_LIMITS_ENABLED', 'true').lower() != 'false')
+NGPHYLO_LOGIN_MAX_FAILURES = int(
+    os.environ.get('NGPHYLO_LOGIN_MAX_FAILURES') or '10')
+NGPHYLO_LOGIN_MAX_FAILURES_PER_IP = int(
+    os.environ.get('NGPHYLO_LOGIN_MAX_FAILURES_PER_IP') or '20')
+NGPHYLO_LOGIN_RATE_WINDOW_SECONDS = int(
+    os.environ.get('NGPHYLO_LOGIN_RATE_WINDOW_SECONDS') or str(15 * 60))
+NGPHYLO_PASSWORD_RESET_MAX_PER_WINDOW = int(
+    os.environ.get('NGPHYLO_PASSWORD_RESET_MAX_PER_WINDOW') or '5')
+NGPHYLO_MAX_CONCURRENT_JOBS_PER_IP = int(
+    os.environ.get('NGPHYLO_MAX_CONCURRENT_JOBS_PER_IP') or '10')
+NGPHYLO_MAX_SUBMISSIONS_PER_HOUR = int(
+    os.environ.get('NGPHYLO_MAX_SUBMISSIONS_PER_HOUR') or '30')
+NGPHYLO_FETCHER_RATE_LIMIT_PER_MIN = int(
+    os.environ.get('NGPHYLO_FETCHER_RATE_LIMIT_PER_MIN') or '60')
+
 # The git commit this running image was actually built from - baked into
 # a plain file at Docker build time (see Dockerfile's own comment on
 # this), not read from .git at runtime (.dockerignore excludes .git from

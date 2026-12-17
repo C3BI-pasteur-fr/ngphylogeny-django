@@ -12,6 +12,8 @@ from workflows.models import Workflow
 from workflows.models import WorkflowGalaxyFactory
 
 from workflows.views.wkadvanced import WorkflowAdvancedFormView
+from utils.powcaptcha import render_pow_widget, verify_pow_data
+from utils.ratelimit import check_submission_quota
 
 WORKFLOW_MAKER_FLAG = 'wmake'
 
@@ -46,6 +48,22 @@ def workflows_alacarte_build(request):
                                   })
 
     if request.method == 'POST':
+        pow_ok, pow_err = verify_pow_data(request.POST, consume=True)
+        if not pow_ok:
+            messages.add_message(request, messages.ERROR, pow_err)
+            return render(request, 'workflows/workflows_alacarte.html', {
+                "workflow": WORKFLOW_STATIC_STEPS,
+                "selected_blast": (request.GET.get('blast') or request.POST.get('blast') or '').strip(),
+                "pow_widget": render_pow_widget(id_prefix='alacarte'),
+            })
+        quota_ok, quota_err = check_submission_quota(request)
+        if not quota_ok:
+            messages.add_message(request, messages.ERROR, quota_err)
+            return render(request, 'workflows/workflows_alacarte.html', {
+                "workflow": WORKFLOW_STATIC_STEPS,
+                "selected_blast": (request.GET.get('blast') or request.POST.get('blast') or '').strip(),
+                "pow_widget": render_pow_widget(id_prefix='alacarte'),
+            })
         tools = []
         previous_tool = ""
         form_is_valid = True
@@ -101,6 +119,7 @@ def workflows_alacarte_build(request):
     context = {
         "workflow": WORKFLOW_STATIC_STEPS,
         "selected_blast": (request.GET.get('blast') or request.POST.get('blast') or '').strip(),
+        "pow_widget": render_pow_widget(id_prefix='alacarte'),
     }
     return render(request, 'workflows/workflows_alacarte.html', context)
 

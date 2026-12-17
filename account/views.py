@@ -13,8 +13,11 @@ from galaxy.models import Server
 from workflows.tasks import deletegalaxyworkflow
 from workspace.models import WorkspaceHistory
 from workspace.tasks import deletegalaxyhistory
-from .forms import AccountCreationForm
+from .forms import (
+    AccountCreationForm, AccountLoginForm, AccountPasswordResetForm)
 from .models import UserProfile
+from utils.ratelimit import (
+    check_password_reset_rate_limit, clear_login_failures)
 
 
 class AccountCreationGateMixin:
@@ -49,12 +52,17 @@ class AccountLoginView(LoginView):
     edit the template by hand.
     """
     template_name = 'account/login.html'
+    authentication_form = AccountLoginForm
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         context['account_creation_enabled'] = \
             settings.NGPHYLO_ACCOUNT_CREATION_ENABLED
         return context
+
+    def form_valid(self, form):
+        clear_login_failures(self.request, form.cleaned_data.get('username', ''))
+        return super().form_valid(form)
 
 
 class AccountCreateView(AccountCreationGateMixin, CreateView):
@@ -130,9 +138,22 @@ class AccountPasswordResetView(AccountCreationGateMixin, PasswordResetView):
     utility flow, not worth that extra complexity.
     """
     template_name = 'account/password_reset_form.html'
+    form_class = AccountPasswordResetForm
     email_template_name = 'account/password_reset_email.html'
     subject_template_name = 'account/password_reset_subject.txt'
     success_url = reverse_lazy('password_reset_done')
+
+    def form_valid(self, form):
+        allowed, retry_after = check_password_reset_rate_limit(self.request)
+        if not allowed:
+            mins = max(1, (retry_after + 59) // 60)
+            form.add_error(
+                None,
+                "Too many password reset requests. Please try again in about "
+                "%d minute(s)." % mins,
+            )
+            return self.form_invalid(form)
+        return super().form_valid(form)
 
 
 class AccountPasswordResetDoneView(AccountCreationGateMixin, PasswordResetDoneView):

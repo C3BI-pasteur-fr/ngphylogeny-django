@@ -113,9 +113,16 @@
                 <span class="badge text-bg-light border text-muted fw-normal">FASTA or raw sequence</span>
             </div>
             <div class="card-body p-4">
-                {% if form.non_field_errors %}
-                <div class="alert alert-danger">{{ form.non_field_errors }}</div>
+                {% if form.non_field_errors or form.pow_token.errors or form.pow_nonce.errors %}
+                <div class="alert alert-danger">
+                    {{ form.non_field_errors }}
+                    {{ form.pow_token.errors }}
+                    {{ form.pow_nonce.errors }}
+                </div>
                 {% endif %}
+                <div class="antispam-hp">{{ form.hp_check }}</div>
+                {{ form.pow_token }}
+                {{ form.pow_nonce }}
                 <div class="row g-4">
                     <div class="col-lg-6 d-flex flex-column blast-seq-col">
                         {{ form.sequence|as_crispy_field }}
@@ -160,9 +167,12 @@
                     <i class="bi bi-info-circle me-1"></i>
                     Only the top hits (ranked by bit score) are retained for downstream phylogenetic analysis.
                 </span>
-                <button type="submit" name="submit" value="Submit" class="btn btn-primary px-4">
-                    <i class="bi bi-search"></i> Run BLAST
-                </button>
+                <div class="d-flex flex-wrap align-items-center gap-3">
+                    {{ form.pow_layout_html }}
+                    <button type="submit" name="submit" value="Submit" class="btn btn-primary px-4">
+                        <i class="bi bi-search"></i> Run BLAST
+                    </button>
+                </div>
             </div>
         </div>
     </form>

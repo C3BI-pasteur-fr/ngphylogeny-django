@@ -85,9 +85,18 @@ x-django-env: &django-env
   # blast/tasks.py's PASTEUR_RUN_STALE_AFTER.
   NGPHYLO_PASTEUR_BLAST_STALE_HOURS: "${NGPHYLO_PASTEUR_BLAST_STALE_HOURS:-3}"
   # Leading hex-zero digits a solution must have for utils/powcaptcha.py's
-  # proof-of-work captcha (contact form + account sign-up) - see that
-  # module's docstring. Defaults to 5.
+  # proof-of-work captcha (all public forms) - defaults to 5.
   NGPHYLO_POW_CAPTCHA_DIFFICULTY: "${NGPHYLO_POW_CAPTCHA_DIFFICULTY:-5}"
+  # Cache-backed per-IP rate limits and active-job concurrency caps
+  # (utils/ratelimit.py).
+  NGPHYLO_RATE_LIMITS_ENABLED: "${NGPHYLO_RATE_LIMITS_ENABLED:-True}"
+  NGPHYLO_LOGIN_MAX_FAILURES: "${NGPHYLO_LOGIN_MAX_FAILURES:-10}"
+  NGPHYLO_LOGIN_MAX_FAILURES_PER_IP: "${NGPHYLO_LOGIN_MAX_FAILURES_PER_IP:-20}"
+  NGPHYLO_LOGIN_RATE_WINDOW_SECONDS: "${NGPHYLO_LOGIN_RATE_WINDOW_SECONDS:-900}"
+  NGPHYLO_PASSWORD_RESET_MAX_PER_WINDOW: "${NGPHYLO_PASSWORD_RESET_MAX_PER_WINDOW:-5}"
+  NGPHYLO_MAX_CONCURRENT_JOBS_PER_IP: "${NGPHYLO_MAX_CONCURRENT_JOBS_PER_IP:-10}"
+  NGPHYLO_MAX_SUBMISSIONS_PER_HOUR: "${NGPHYLO_MAX_SUBMISSIONS_PER_HOUR:-30}"
+  NGPHYLO_FETCHER_RATE_LIMIT_PER_MIN: "${NGPHYLO_FETCHER_RATE_LIMIT_PER_MIN:-60}"
 
 services:
   db:

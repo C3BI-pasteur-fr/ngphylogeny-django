@@ -250,10 +250,17 @@ build:
 #     PASTEUR_RUN_STALE_AFTER). Left unset, defaults to 3.
 #   - POW_CAPTCHA_DIFFICULTY (plain, optional): leading hex-zero digits
 #     a solution must have for utils/powcaptcha.py's self-hosted
-#     proof-of-work captcha (contact form + account sign-up) - see that
-#     module's docstring for how this was calibrated. Left unset,
-#     defaults to 5. web-only (see manifest.yaml's own comment on this
-#     var) - no celery-worker/celery-beat/init wiring needed.
+#     proof-of-work captcha (all public forms: contact, signup, login,
+#     password reset, workflow/tool/BLAST submissions). Left unset,
+#     defaults to 5. web-only.
+#   - RATE_LIMITS_ENABLED / LOGIN_MAX_FAILURES / LOGIN_MAX_FAILURES_PER_IP /
+#     LOGIN_RATE_WINDOW_SECONDS / PASSWORD_RESET_MAX_PER_WINDOW /
+#     MAX_CONCURRENT_JOBS_PER_IP / MAX_SUBMISSIONS_PER_HOUR /
+#     FETCHER_RATE_LIMIT_PER_MIN (plain, optional, web-only): cache-backed
+#     per-IP rate limits and active-job concurrency caps (utils/ratelimit.py).
+#     All optional: left unset, settings/base.py falls back to
+#     enabled=true, 10/20 failed logins per 900s, 5 password resets per 900s,
+#     10 concurrent jobs per IP, 30 submissions/hour, 60 fetcher lookups/min.
 #   - INGRESS_CLUSTER_ISSUER / INGRESS_TLS_SECRET_NAME (plain, optional,
 #     deploy-prod only): wires up TLS via cert-manager's ingress-shim -
 #     see the deploy job's own "TLS via cert-manager" script comment.

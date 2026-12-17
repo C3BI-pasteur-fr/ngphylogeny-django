@@ -12,6 +12,8 @@ from .forms import BlastForm
 from .tasks import launch_ncbi_blast, launch_pasteur_blast, build_tree
 from .models import BlastRun, BlastSubject
 from workflows.models import Workflow
+from utils.antispam import HONEYPOT_FIELD
+from utils.ratelimit import check_submission_quota, record_submission
 
 import json
 
@@ -63,6 +65,15 @@ class BlastView(FormView, TemplateView):
     def form_valid(self, form):
         # This method is called when valid form data has been POSTed.
         # It should return an HttpResponse.
+        if form.cleaned_data.get(HONEYPOT_FIELD):
+            form.add_error(
+                None, "We couldn't verify this submission. Please try again.")
+            return self.form_invalid(form)
+        quota_ok, quota_err = check_submission_quota(self.request)
+        if not quota_ok:
+            form.add_error(None, quota_err)
+            return self.form_invalid(form)
+
         seq = form.cleaned_data.get('sequence')
         prog = form.cleaned_data.get('program')
         server = form.cleaned_data.get('server')
@@ -88,6 +99,7 @@ class BlastView(FormView, TemplateView):
         else:
             launch_ncbi_blast.delay(b.id, seq, prog, db, evalue, coverage, maxseqs)
         add_blast_id_to_session(self.request, str(b.id))
+        record_submission(self.request)
         return super(BlastView, self).form_valid(form)
 
     def get_success_url(self):

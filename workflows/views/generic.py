@@ -22,6 +22,8 @@ import tempfile
 from io import StringIO
 
 from utils import biofile
+from utils.antispam import HONEYPOT_FIELD
+from utils.ratelimit import check_submission_quota, record_submission
 
 logger = logging.getLogger(__name__)
 
@@ -109,6 +111,15 @@ class WorkflowFormView(UploadView, DetailView):
             return self.form_invalid(form)
 
     def form_valid(self, form):
+        if form.cleaned_data.get(HONEYPOT_FIELD):
+            form.add_error(
+                None, "We couldn't verify this submission. Please try again.")
+            return self.form_invalid(form)
+        quota_ok, quota_err = check_submission_quota(self.request)
+        if not quota_ok:
+            form.add_error(None, quota_err)
+            return self.form_invalid(form)
+
         gi = self.request.galaxy
         wk = self.get_object()
         workflow = wk.duplicate(gi)
@@ -215,6 +226,7 @@ class WorkflowFormView(UploadView, DetailView):
         wksph.workflow = workflow
         initializeworkspacejob.delay(wksph.history)
         wksph.save()
+        record_submission(self.request)
         return HttpResponseRedirect(self.get_success_url())
 
 

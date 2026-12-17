@@ -916,5 +916,25 @@ class AdminAccessMiddlewareTest(TestCase):
         self.assertContains(home, 'href="/admin/"')
 
 
+class SequenceFetcherRateLimitTest(TestCase):
+    def setUp(self):
+        from django.core.cache import cache
+        cache.clear()
+
+    @override_settings(NGPHYLO_FETCHER_RATE_LIMIT_PER_MIN=2)
+    def test_fetcher_returns_429_after_limit(self):
+        with patch('data.seqfetch.fetch_accessions',
+                   return_value={'fasta': '>P69905\nMVLS\n', 'fetched': ['P69905'],
+                                 'not_found': [], 'truncated': False}):
+            r1 = self.client.get(reverse('fetch_accession'), {'q': 'P69905'})
+            r2 = self.client.get(reverse('fetch_accession'), {'q': 'P69905'})
+            r3 = self.client.get(reverse('fetch_accession'), {'q': 'P69905'})
+        self.assertEqual(r1.status_code, 200)
+        self.assertEqual(r2.status_code, 200)
+        self.assertEqual(r3.status_code, 429)
+        self.assertIn('Retry-After', r3)
+
+
+
 
 

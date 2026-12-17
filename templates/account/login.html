@@ -16,8 +16,9 @@
                     <div class="form-row">
                         {% csrf_token %}
                         {{ form.as_p }}
+                        {{ form.pow_layout_html }}
                     </div>
-                    <div class="submit-row">
+                    <div class="submit-row mt-2">
                         <input type="submit" value="Login">
                     </div>
                     {% if account_creation_enabled %}

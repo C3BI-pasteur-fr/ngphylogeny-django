@@ -5,8 +5,9 @@
     <script>
         function update_skeleton_state() {
             var count = $('input.alacarte-radio:checked').length;
+            var powReady = $('#wkform').attr('data-pow-ready') === '1';
             $('#wk-empty-hint').toggle(count === 0);
-            $('#submit1').prop('disabled', count === 0);
+            $('#submit1').prop('disabled', count === 0 || !powReady);
             $('#wk-step-count').text(
                 count === 0 ? 'No tools selected' : (count + (count === 1 ? ' step selected' : ' steps selected'))
             );
@@ -63,6 +64,9 @@
             $('#submit1').click(function () {
                 $("input[name='wkname']").val($('#wkname').val());
                 $('#wkform').submit();
+            });
+            $('#wkform').on('pow:verified', function () {
+                update_skeleton_state();
             });
         });
 
@@ -185,6 +189,7 @@
                 {% csrf_token %}
                 <input name="wkname" type="hidden" value="">
                 {% if selected_blast %}<input name="blast" type="hidden" value="{{ selected_blast }}">{% endif %}
+                <div class="mb-2">{{ pow_widget }}</div>
                 <div id="mini-wk" class="wk-skeleton-row">
                     <div class="wk-skeleton-input">
                         <div class="card ngp-card wk-skeleton-card">

@@ -2,12 +2,15 @@ from crispy_forms.bootstrap import FormActions
 from crispy_forms.helper import FormHelper
 from crispy_forms.layout import HTML, Field, Layout, Submit
 from django import forms
-from django.contrib.auth.forms import UserCreationForm
+from django.contrib.auth.forms import (
+    AuthenticationForm, PasswordResetForm, UserCreationForm)
 from django.contrib.auth.models import User
 from django.core.validators import MinLengthValidator
 
 from utils.antispam import AntiSpamFormMixin
-from utils.powcaptcha import PowCaptchaFormMixin, TOKEN_FIELD, NONCE_FIELD
+from utils.powcaptcha import (
+    NONCE_FIELD, TOKEN_FIELD, PowCaptchaFormMixin, consume_token)
+from utils.ratelimit import check_login_rate_limit, record_login_failure
 
 
 class AccountCreationForm(AntiSpamFormMixin, PowCaptchaFormMixin, UserCreationForm):
@@ -61,3 +64,39 @@ class AccountCreationForm(AntiSpamFormMixin, PowCaptchaFormMixin, UserCreationFo
             raise forms.ValidationError(
                 "An account with this email already exists.")
         return email
+
+
+class AccountLoginForm(PowCaptchaFormMixin, AuthenticationForm):
+    """
+    Login form with browser PoW verification (no min form-age so password
+    managers autofill seamlessly) and per-IP / per-(IP, username) failure
+    rate limiting. Every login attempt - including failed credential checks -
+    consumes its PoW token so one solved proof cannot be reused to guess
+    multiple passwords.
+    """
+
+    def clean(self):
+        if TOKEN_FIELD in self.errors or NONCE_FIELD in self.errors:
+            return self.cleaned_data
+
+        username = self.cleaned_data.get('username', '')
+        allowed, retry_after = check_login_rate_limit(self.request, username)
+        if not allowed:
+            mins = max(1, (retry_after + 59) // 60)
+            raise forms.ValidationError(
+                "Too many failed login attempts. Please try again in about "
+                "%d minute(s)." % mins
+            )
+
+        try:
+            return super().clean()
+        except forms.ValidationError:
+            if getattr(self, '_pow_challenge', None) is not None:
+                consume_token(self.cleaned_data.get(TOKEN_FIELD, ''))
+            record_login_failure(self.request, username)
+            raise
+
+
+class AccountPasswordResetForm(PowCaptchaFormMixin, PasswordResetForm):
+    """Password reset request form protected by single-use browser PoW."""
+    pass

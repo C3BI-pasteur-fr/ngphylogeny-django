@@ -24,6 +24,8 @@ from workspace.tasks import initializeworkspacejob
 from bioblend.galaxy.tools.inputs import inputs
 
 from utils import biofile
+from utils.powcaptcha import render_pow_widget, verify_pow_data
+from utils.ratelimit import check_submission_quota, record_submission
 
 WORKFLOW_ADV_FLAG = "wadv"
 
@@ -159,6 +161,7 @@ class WorkflowAdvancedFormView(SingleObjectMixin,
             context['tool_list'].append(slugify(t[1].name))
 
         context['form_list'] = form_list(tools, self.request)
+        context['pow_widget'] = render_pow_widget(id_prefix='wkadv')
 
         return context
 
@@ -326,6 +329,19 @@ class WorkflowAdvancedFormView(SingleObjectMixin,
             workflow.delete_from_galaxy(gi)
 
     def post(self, request, *args, **kwargs):
+        pow_ok, pow_err = verify_pow_data(request.POST, consume=True)
+        if not pow_ok:
+            self.object = self.get_object()
+            context = self.get_context_data(object=self.object)
+            context['fileerror'] = pow_err
+            return render(request, self.template_name, context)
+        quota_ok, quota_err = check_submission_quota(request)
+        if not quota_ok:
+            self.object = self.get_object()
+            context = self.get_context_data(object=self.object)
+            context['fileerror'] = quota_err
+            return render(request, self.template_name, context)
+
         gi = request.galaxy
 
         # Get a copy of the workflow with full details
@@ -451,6 +467,7 @@ class WorkflowAdvancedFormView(SingleObjectMixin,
             wksph.monitored = True
             wksph.workflow = workflow
             wksph.save()
+            record_submission(request)
 
             return HttpResponseRedirect(self.succes_url)
 

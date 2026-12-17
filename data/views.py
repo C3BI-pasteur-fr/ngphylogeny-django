@@ -19,6 +19,7 @@ from galaxy.decorator import connection_galaxy
 from workspace.views import get_or_create_history
 from blast.models import BlastRun
 from utils import biofile
+from utils.ratelimit import check_fetcher_rate_limit
 
 
 def _open_galaxy_download_url(gi, dlurl):
@@ -392,8 +393,23 @@ def remove_file_from_session(request, file_id):
     return render(request, 'error.html', {'errortitle': 'Error while remove file from session', 'errormessage': 'File id does not exist'})
 
 
+def _fetcher_rate_limited_response(request):
+    allowed, retry_after = check_fetcher_rate_limit(request)
+    if allowed:
+        return None
+    resp = JsonResponse(
+        {'error': 'Too many sequence lookup requests. Please wait a moment and try again.'},
+        status=429,
+    )
+    resp['Retry-After'] = str(retry_after)
+    return resp
+
+
 def fetch_accession_view(request):
     """Fetch one or more sequences by NCBI/UniProt accession as JSON."""
+    limited = _fetcher_rate_limited_response(request)
+    if limited is not None:
+        return limited
     raw = request.GET.get('q', '')
     if not raw.strip():
         return JsonResponse({'fasta': '', 'fetched': [], 'not_found': [], 'error': 'Please enter at least one accession.'}, status=400)
@@ -407,6 +423,9 @@ def fetch_accession_view(request):
 
 def orthodb_search_view(request):
     """Search OrthoDB orthologous groups by gene name and optional taxonomy level."""
+    limited = _fetcher_rate_limited_response(request)
+    if limited is not None:
+        return limited
     query = request.GET.get('query', '')
     level = request.GET.get('level', '')
     result = seqfetch.search_orthodb_groups(query, level=level)
@@ -415,6 +434,9 @@ def orthodb_search_view(request):
 
 def orthodb_fasta_view(request):
     """Fetch FASTA sequences for an OrthoDB group ID."""
+    limited = _fetcher_rate_limited_response(request)
+    if limited is not None:
+        return limited
     group_id = request.GET.get('id', '')
     one_per_species = request.GET.get('one_per_species', '1') not in ('0', 'false', 'False')
     try:

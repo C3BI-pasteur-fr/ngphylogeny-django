@@ -175,7 +175,8 @@
                     {% crispy toolform %}
                 </fieldset>
                 <hr>
-                <div class="d-flex justify-content-end">
+                <div class="d-flex flex-wrap justify-content-end align-items-center gap-3">
+                    {{ pow_widget }}
                     <button name="submit" value="Submit" class="btn btn-primary px-4" id="submit" type="submit">
                         <i class="bi bi-play-circle-fill"></i> Run {{ tool.name }}
                     </button>

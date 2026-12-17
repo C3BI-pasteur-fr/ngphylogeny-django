@@ -225,10 +225,15 @@ A few related, independently configurable cleanup/staleness cutoffs:
   (`blast/tasks.py`'s `PASTEUR_RUN_STALE_AFTER`). Defaults to `3`.
 
 `NGPHYLO_POW_CAPTCHA_DIFFICULTY` tunes the self-hosted proof-of-work
-CAPTCHA on the contact form and account sign-up (`utils/powcaptcha.py` -
-replaces django-simple-captcha's distorted-letter image, with no
-external service/API key). It's the number of leading hex-zero digits a
-solution's SHA-256 hash must have; each extra digit multiplies the
+CAPTCHA (`utils/powcaptcha.py`, single-use SHA-256 tokens with 2-hour
+validity, replacing django-simple-captcha with no external service or API
+key) protecting the contact form, account sign-up, login, password reset,
+workflow/tool submissions, and BLAST searches. Combined with cache-backed
+per-IP rate limits and active-job concurrency caps in `utils/ratelimit.py`
+(`NGPHYLO_RATE_LIMITS_ENABLED`, `NGPHYLO_LOGIN_MAX_FAILURES`,
+`NGPHYLO_MAX_CONCURRENT_JOBS_PER_IP`, `NGPHYLO_MAX_SUBMISSIONS_PER_HOUR`,
+`NGPHYLO_FETCHER_RATE_LIMIT_PER_MIN`). It's the number of leading hex-zero
+digits a solution's SHA-256 hash must have; each extra digit multiplies the
 browser's expected search by 16x. Defaults to `5` (~1e6 expected
 attempts, measured at well under a second up to a few seconds in a real
 browser - see that module's docstring for how this was calibrated).

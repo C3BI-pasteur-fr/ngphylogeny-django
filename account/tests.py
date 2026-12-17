@@ -270,8 +270,10 @@ class PasswordResetFlowTest(TestCase):
             password='old-genuinely-strong9')
 
     def test_requesting_a_reset_emails_a_working_link(self):
-        response = self.client.post(
-            reverse('password_reset'), {'email': 'dave@example.org'})
+        from utils.powcaptcha import make_pow_proof
+        payload = {'email': 'dave@example.org'}
+        payload.update(make_pow_proof(difficulty=1))
+        response = self.client.post(reverse('password_reset'), payload)
         self.assertRedirects(response, reverse('password_reset_done'))
         self.assertEqual(len(mail.outbox), 1)
         self.assertIn('dave@example.org', mail.outbox[0].to)
@@ -285,8 +287,10 @@ class PasswordResetFlowTest(TestCase):
         # is a custom-wired-up flow, not the stock urlconf - a
         # nonexistent email must look identical to a real one from the
         # outside (same redirect, no email actually sent).
-        response = self.client.post(
-            reverse('password_reset'), {'email': 'nobody@example.org'})
+        from utils.powcaptcha import make_pow_proof
+        payload = {'email': 'nobody@example.org'}
+        payload.update(make_pow_proof(difficulty=1))
+        response = self.client.post(reverse('password_reset'), payload)
         self.assertRedirects(response, reverse('password_reset_done'))
         self.assertEqual(len(mail.outbox), 0)
 
@@ -532,3 +536,80 @@ class LogoutPostTest(TestCase):
         self.assertEqual(resp.status_code, 302)
         self.assertEqual(resp.url, '/')
         self.assertNotIn('_auth_user_id', self.client.session)
+
+
+class LoginAndPasswordResetSecurityTest(TestCase):
+    def setUp(self):
+        from django.core.cache import cache
+        cache.clear()
+        self.user = User.objects.create_user(
+            username='secuser', email='sec@example.org',
+            password='a-strong-password-9')
+
+    def test_login_requires_valid_pow(self):
+        resp = self.client.post(reverse('login'), {
+            'username': 'secuser',
+            'password': 'a-strong-password-9',
+        })
+        self.assertEqual(resp.status_code, 200)
+        self.assertNotIn('_auth_user_id', self.client.session)
+
+    def test_failed_login_consumes_pow_token_preventing_replay(self):
+        from utils.powcaptcha import make_pow_proof
+        proof = make_pow_proof(difficulty=1)
+        bad = self.client.post(reverse('login'), dict(
+            proof, username='secuser', password='wrong-password'))
+        self.assertEqual(bad.status_code, 200)
+        self.assertNotIn('_auth_user_id', self.client.session)
+
+        # Replaying the exact same proof with the right password must fail
+        replay = self.client.post(reverse('login'), dict(
+            proof, username='secuser', password='a-strong-password-9'))
+        self.assertEqual(replay.status_code, 200)
+        self.assertNotIn('_auth_user_id', self.client.session)
+        self.assertContains(replay, 'already been used')
+
+    @override_settings(NGPHYLO_LOGIN_MAX_FAILURES=2)
+    def test_login_locks_out_after_max_failures(self):
+        from utils.powcaptcha import make_pow_proof
+        for _ in range(2):
+            self.client.post(reverse('login'), dict(
+                make_pow_proof(difficulty=1),
+                username='secuser', password='wrong-password'))
+
+        locked = self.client.post(reverse('login'), dict(
+            make_pow_proof(difficulty=1),
+            username='secuser', password='a-strong-password-9'))
+        self.assertEqual(locked.status_code, 200)
+        self.assertNotIn('_auth_user_id', self.client.session)
+        self.assertContains(locked, 'Too many failed login attempts')
+
+    def test_valid_login_with_pow_succeeds(self):
+        from utils.powcaptcha import make_pow_proof
+        resp = self.client.post(reverse('login'), dict(
+            make_pow_proof(difficulty=1),
+            username='secuser', password='a-strong-password-9'))
+        self.assertEqual(resp.status_code, 302)
+        self.assertIn('_auth_user_id', self.client.session)
+
+    @override_settings(NGPHYLO_ACCOUNT_CREATION_ENABLED=True,
+                       NGPHYLO_PASSWORD_RESET_MAX_PER_WINDOW=1)
+    def test_password_reset_requires_pow_and_rate_limits(self):
+        from utils.powcaptcha import make_pow_proof
+        no_pow = self.client.post(reverse('password_reset'), {
+            'email': 'sec@example.org',
+        })
+        self.assertEqual(no_pow.status_code, 200)
+        self.assertEqual(len(mail.outbox), 0)
+
+        first = self.client.post(reverse('password_reset'), dict(
+            make_pow_proof(difficulty=1), email='sec@example.org'))
+        self.assertRedirects(first, reverse('password_reset_done'))
+        self.assertEqual(len(mail.outbox), 1)
+
+        second = self.client.post(reverse('password_reset'), dict(
+            make_pow_proof(difficulty=1), email='sec@example.org'))
+        self.assertEqual(second.status_code, 200)
+        self.assertContains(second, 'Too many password reset requests')
+        self.assertEqual(len(mail.outbox), 1)
+

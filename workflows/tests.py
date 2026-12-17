@@ -6,7 +6,7 @@ from bioblend.galaxy.client import ConnectionError
 from django.contrib.auth.models import AnonymousUser, User
 from django.core.management import call_command
 from django.http import HttpResponse
-from django.test import RequestFactory, TestCase
+from django.test import RequestFactory, TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
@@ -382,12 +382,42 @@ class GalaxyUnavailableTest(TestCase):
             tool = Tool.objects.create(
                 galaxy_server=self.server, id_galaxy='mafft',
                 name='MAFFT', description='Alignment', version='1.0')
+        from utils.powcaptcha import make_pow_proof
+        payload = {'algn': tool.pk}
+        payload.update(make_pow_proof(difficulty=1))
         with patch('bioblend.galaxy.histories.HistoryClient.create_history',
                    side_effect=ConnectionError(
                        'Unexpected HTTP status code: 302', status_code=302)):
             response = self.client.post(
-                reverse('workflows_alacarte'), {'algn': tool.pk})
+                reverse('workflows_alacarte'), payload)
         self.assertEqual(response.status_code, 503)
+
+    def test_alacarte_post_without_pow_is_rejected_before_calling_galaxy(self):
+        with patch('bioblend.galaxy.histories.HistoryClient.create_history') as create_hist:
+            response = self.client.post(reverse('workflows_alacarte'), {'algn': 1})
+        self.assertEqual(response.status_code, 200)
+        create_hist.assert_not_called()
+
+    @override_settings(NGPHYLO_MAX_CONCURRENT_JOBS_PER_IP=1)
+    def test_submission_quota_blocks_when_concurrent_limit_reached(self):
+        from django.core.cache import cache
+        from workspace.models import WorkspaceHistory
+        from utils.ratelimit import check_submission_quota
+        cache.clear()
+        WorkspaceHistory.objects.create(
+            history='running-h1', name='Active run', email='',
+            monitored=True, finished=False, deleted=False,
+            source_ip='9.8.7.6', workflow_category='OneClick',
+            workflow_steps='MAFFT', galaxy_server=self.server)
+        req = self.client.get('/').wsgi_request
+        req.META['REMOTE_ADDR'] = '9.8.7.6'
+        ok, msg = check_submission_quota(req)
+        self.assertFalse(ok)
+        self.assertIn('concurrent analyses', msg)
+        # Staff user is exempt
+        req.user = User.objects.create_user('staff_q', is_staff=True)
+        ok_staff, _ = check_submission_quota(req)
+        self.assertTrue(ok_staff)
 
     def test_request_timeout_returns_503(self):
         with patch('bioblend.galaxy.datasets.DatasetClient.show_dataset',
@@ -566,10 +596,14 @@ class WorkflowAdvancedSubmitCleanupTest(TestCase):
             user=user, galaxy_server=self.server, api_key='fakekey',
             anonymous=True)
 
-    def _make_view_and_request(self):
-        request = RequestFactory().post('/workflows/advanced/fake/full', {
+    def _make_view_and_request(self, with_pow=True):
+        from utils.powcaptcha import make_pow_proof
+        data = {
             'blastrun': '--', 'galaxyfile': 'fakedatasetid',
-        })
+        }
+        if with_pow:
+            data.update(make_pow_proof(difficulty=1))
+        request = RequestFactory().post('/workflows/advanced/fake/full', data)
         request.session = self.client.session
         request.user = AnonymousUser()
         request.galaxy_server = self.server

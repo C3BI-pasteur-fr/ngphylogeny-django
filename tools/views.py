@@ -22,6 +22,8 @@ from .models import Tool, ToolFieldWhiteList, ToolFlag
 from workspace.tasks import initializeworkspacejob
 
 from utils import biofile
+from utils.powcaptcha import render_pow_widget, verify_pow_data
+from utils.ratelimit import check_submission_quota, record_submission
 
 class ToolListView(ListView):
     """
@@ -168,7 +170,13 @@ def tool_exec_view(request, pk, store_output=None):
 
     hid = {}
     if request.method == 'POST':
-        if tool_form.is_valid():
+        pow_ok, pow_err = verify_pow_data(request.POST, consume=True)
+        quota_ok, quota_err = (check_submission_quota(request) if pow_ok else (True, ''))
+        if not pow_ok:
+            message = pow_err
+        elif not quota_ok:
+            message = quota_err
+        elif tool_form.is_valid():
             try:
                 wksph = None 
                 tool_inputs = inputs()
@@ -329,6 +337,7 @@ def tool_exec_view(request, pk, store_output=None):
                 initializeworkspacejob.delay(wksph.history)
                 wksph.monitored = True
                 wksph.save()
+                record_submission(request)
 
                 if store_output:
                     request.session['output'] = tool_outputs
@@ -373,7 +382,8 @@ def tool_exec_view(request, pk, store_output=None):
 
     context = {"toolform": tool_form,
                "tool": tool_obj,
-               "message": message}
+               "message": message,
+               "pow_widget": render_pow_widget(id_prefix='tool')}
 
     return render(request, 'tools/tool_form.html', context)
 
