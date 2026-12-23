@@ -94,7 +94,8 @@ class GalaxyUser(models.Model):
             raise ValueError("API key must be set")
 
     def __str__(self):
-        return "%s %s" % (self.user.username, self.api_key)
+        server_label = self.galaxy_server.name or self.galaxy_server.url
+        return "%s (%s)" % (self.user.username, server_label)
 
     class Meta:
         unique_together = ['user', 'galaxy_server']

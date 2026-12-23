@@ -58,9 +58,10 @@ class BlastForm(PowCaptchaFormMixin, forms.Form):
         max_value=1,
         initial=0.8,
     )
-    email = forms.CharField(
+    email = forms.EmailField(
         label='Contact email (optional)',
         required=False,
+        max_length=100,
         widget=forms.EmailInput(attrs={'placeholder': 'name@example.org'}),
     )
 
@@ -72,3 +73,22 @@ class BlastForm(PowCaptchaFormMixin, forms.Form):
             required=False, label='',
             widget=forms.TextInput(
                 attrs={'autocomplete': 'off', 'tabindex': '-1'}))
+
+    def clean(self):
+        cleaned_data = super().clean()
+        server = cleaned_data.get('server')
+        program = cleaned_data.get('program')
+        database = cleaned_data.get('database')
+        if server:
+            active_servers = BlastRun.blast_servers()
+            if server not in active_servers:
+                self.add_error('server', 'Selected BLAST server is not available.')
+            elif program:
+                progs = BlastRun.blast_progs(server)
+                if program not in progs:
+                    self.add_error('program', 'Selected BLAST program is not available for this server.')
+                elif database:
+                    dbs = BlastRun.blast_dbs(server, program)
+                    if database not in dbs:
+                        self.add_error('database', 'Selected BLAST database is not available for this program.')
+        return cleaned_data

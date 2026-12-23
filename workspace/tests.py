@@ -2457,9 +2457,15 @@ class WorkspaceDeleteViewTest(TestCase):
             user=user, galaxy_server=self.server, api_key='fakekey',
             anonymous=True)
 
+    def _own_in_session(self, history_id):
+        session = self.client.session
+        session['histories'] = [history_id]
+        session.save()
+
     def test_get_renders_the_confirmation_page_without_deleting_anything(self):
         h = WorkspaceHistory.objects.create(
             history='hist1', name='Test run', galaxy_server=self.server)
+        self._own_in_session('hist1')
         with patch('workspace.views.updateworkspacestatus.delay'):
             response = self.client.get(
                 reverse('history_delete', kwargs={'history_id': 'hist1'}))
@@ -2472,6 +2478,7 @@ class WorkspaceDeleteViewTest(TestCase):
     def test_post_soft_deletes_and_queues_galaxy_cleanup_without_a_workflow(self):
         h = WorkspaceHistory.objects.create(
             history='hist1', name='Test run', galaxy_server=self.server)
+        self._own_in_session('hist1')
         with patch('workspace.views.updateworkspacestatus.delay'), \
              patch('workspace.views.deletegalaxyhistory.delay') as mock_delete_history, \
              patch('workspace.views.deletegalaxyworkflow.delay') as mock_delete_workflow:
@@ -2490,6 +2497,7 @@ class WorkspaceDeleteViewTest(TestCase):
         h = WorkspaceHistory.objects.create(
             history='hist1', name='Test run', galaxy_server=self.server,
             workflow=workflow)
+        self._own_in_session('hist1')
         with patch('workspace.views.updateworkspacestatus.delay'), \
              patch('workspace.views.deletegalaxyhistory.delay'), \
              patch('workspace.views.deletegalaxyworkflow.delay') as mock_delete_workflow:
@@ -2501,6 +2509,31 @@ class WorkspaceDeleteViewTest(TestCase):
         self.assertTrue(h.deleted)
         self.assertTrue(workflow.deleted)
         mock_delete_workflow.assert_called_once_with('wf1')
+
+    def test_non_owner_gets_403_on_delete_rename_and_change_email(self):
+        h = WorkspaceHistory.objects.create(
+            history='hist-unowned', name='Private run', galaxy_server=self.server)
+        with patch('workspace.views.updateworkspacestatus.delay'), \
+             patch('workspace.views.deletegalaxyhistory.delay') as mock_del:
+            r_del_get = self.client.get(
+                reverse('history_delete', kwargs={'history_id': 'hist-unowned'}))
+            r_del_post = self.client.post(
+                reverse('history_delete', kwargs={'history_id': 'hist-unowned'}))
+            r_rename = self.client.post(
+                reverse('history_rename', kwargs={'history_id': 'hist-unowned'}),
+                {'name': 'Hacked'})
+            r_email = self.client.post(
+                reverse('change_email', kwargs={'history_id': 'hist-unowned'}),
+                {'email': 'attacker@example.com'})
+        self.assertEqual(r_del_get.status_code, 403)
+        self.assertEqual(r_del_post.status_code, 403)
+        self.assertEqual(r_rename.status_code, 403)
+        self.assertEqual(r_email.status_code, 403)
+        mock_del.assert_not_called()
+        h.refresh_from_db()
+        self.assertFalse(h.deleted)
+        self.assertEqual(h.name, 'Private run')
+        self.assertEqual(h.email, '')
 
 
 class GalaxyLoadTest(TestCase):
@@ -3072,5 +3105,58 @@ class WorkspaceGalaxyProxyScopeTest(TestCase):
                 {'dataset_id': 'ds1'})
         self.assertEqual(resp.status_code, 200)
         self.assertEqual(resp.json(), {'tool_id': 'mafft', 'dataset_id': 'ds1'})
+
+
+class WorkspaceSecurityHardeningTest(TestCase):
+    """
+    Security regression tests for F-03, F-04, F-09:
+    - WorkspaceHistory.source_ip supports full IPv6 addresses (max_length >= 45)
+    - WorkspaceChangeEmailView validates email format
+    - ngphylo_citation() adds rel="noopener noreferrer"
+    """
+
+    def setUp(self):
+        with patch('galaxy.models.requests.get',
+                   return_value=Mock(status_code=200,
+                                      json=lambda: {'version_major': '25.1'})):
+            self.server = Server.objects.create(
+                url='http://fake-galaxy.example.org', current=True)
+        user = User.objects.create_user('ws-hard-admin')
+        GalaxyUser.objects.create(
+            user=user, galaxy_server=self.server, api_key='fakekey',
+            anonymous=True)
+
+    def test_source_ip_field_supports_ipv6_length(self):
+        self.assertGreaterEqual(
+            WorkspaceHistory._meta.get_field('source_ip').max_length, 45)
+
+    def test_change_email_validates_email_address_for_owner(self):
+        h = WorkspaceHistory.objects.create(
+            history='hist-mail', name='Mail test', email='',
+            galaxy_server=self.server)
+        session = self.client.session
+        session['histories'] = ['hist-mail']
+        session.save()
+        with patch('workspace.views.updateworkspacestatus.delay'):
+            bad = self.client.post(
+                reverse('change_email', kwargs={'history_id': 'hist-mail'}),
+                {'email': 'not-an-email'})
+        self.assertEqual(bad.status_code, 200)
+        h.refresh_from_db()
+        self.assertEqual(h.email, '')
+
+        with patch('workspace.views.updateworkspacestatus.delay'):
+            good = self.client.post(
+                reverse('change_email', kwargs={'history_id': 'hist-mail'}),
+                {'email': 'valid@example.org'})
+        self.assertRedirects(
+            good, reverse('history_detail', kwargs={'history_id': 'hist-mail'}),
+            fetch_redirect_response=False)
+        h.refresh_from_db()
+        self.assertEqual(h.email, 'valid@example.org')
+
+    def test_ngphylo_citation_has_noopener_noreferrer(self):
+        from workspace.views import ngphylo_citation
+        self.assertIn('rel="noopener noreferrer"', ngphylo_citation())
 
 

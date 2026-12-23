@@ -3,7 +3,26 @@ from django.http import Http404
 from django.template.response import TemplateResponse
 
 from galaxy.outage import is_galaxy_outage
+from NGPhylogeny_fr.uploadhandlers import UploadTooLargeError
 from workflows.views.generic import galaxy_unavailable_response
+
+
+class SecurityHeadersMiddleware:
+    """
+    Attaches a baseline Content-Security-Policy header to responses that do
+    not already set a stricter per-view policy (such as data.views.display_raw's
+    `default-src 'none'; sandbox`).
+    """
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        response = self.get_response(request)
+        policy = getattr(settings, 'NGPHYLO_CSP_POLICY', '')
+        if policy and 'Content-Security-Policy' not in response:
+            response['Content-Security-Policy'] = policy
+        return response
 
 
 class MaintenanceModeMiddleware:
@@ -88,6 +107,11 @@ class UploadSizeLimitMiddleware:
         if content_length > limit:
             return TemplateResponse(request, '413.html', status=413).render()
         return self.get_response(request)
+
+    def process_exception(self, request, exception):
+        if isinstance(exception, UploadTooLargeError):
+            return TemplateResponse(request, '413.html', status=413).render()
+        return None
 
 
 class AdminAccessMiddleware:

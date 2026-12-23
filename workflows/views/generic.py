@@ -1,7 +1,7 @@
 import logging
 
 from django.urls import reverse_lazy
-from django.http import HttpResponseRedirect
+from django.http import HttpResponse, HttpResponseRedirect
 from django.shortcuts import render
 from django.utils.decorators import method_decorator
 from django.utils.functional import cached_property
@@ -10,7 +10,7 @@ from django.shortcuts import get_object_or_404
 from django.views.generic.base import RedirectView
 from django.db.models import Q
 
-from data.views import UploadView
+from data.views import UploadView, measure_managed_galaxy_dataset
 from galaxy.decorator import connection_galaxy
 from workflows.models import Workflow, WorkflowStepInformation
 from workspace.views import create_history
@@ -23,7 +23,8 @@ from io import StringIO
 
 from utils import biofile
 from utils.antispam import HONEYPOT_FIELD
-from utils.ratelimit import check_submission_quota, record_submission
+from utils.ratelimit import (
+    check_rate_limit, check_submission_quota, client_ip, record_submission)
 
 logger = logging.getLogger(__name__)
 
@@ -149,20 +150,35 @@ class WorkflowFormView(UploadView, DetailView):
             b = BlastRun.objects.get(pk=blast_run)
             nseq, length, seqaa = biofile.valid_fasta(StringIO(str(b.to_fasta())))
         elif galaxy_file != "--":
+            if galaxy_file not in (self.request.session.get('files') or {}):
+                form.add_error(
+                    'input_file', "Selected session file is not available in your session.")
+                workflow.delete_from_galaxy(gi)
+                return self.form_invalid(form)
+            try:
+                nseq, length, seqaa = measure_managed_galaxy_dataset(
+                    gi, self.request.galaxy_server, galaxy_file)
+            except Exception as exc:
+                form.add_error('input_file', str(exc))
+                workflow.delete_from_galaxy(gi)
+                return self.form_invalid(form)
             file_id = galaxy_file
         else:
             form.add_error(
                 'input_file',"No input file given")
+            workflow.delete_from_galaxy(gi)
             return self.form_invalid(form)
 
         if submitted_file or pasted_text or blast_run != '--':
             if nseq == 0 :
                 form.add_error(
                     'input_file', "Input file format is not FASTA or file is empty")
+                workflow.delete_from_galaxy(gi)
                 return self.form_invalid(form)
             elif nseq <= 3:
                 form.add_error(
                     'input_file',"Input file should contain more than 3 sequences")
+                workflow.delete_from_galaxy(gi)
                 return self.form_invalid(form)
             
         for k,v in workflow.json.get('steps',dict()).items():
@@ -232,18 +248,36 @@ class WorkflowFormView(UploadView, DetailView):
 
 @method_decorator(connection_galaxy, name="dispatch")
 class RerunWorkflow(RedirectView):
-
+    """
+    POST-only workflow duplication (prevents unauthenticated GET flooding
+    and CSRF duplication of Galaxy workflows).
+    """
+    http_method_names = ['post']
     permanent = False
     query_string = True
     pattern_name = 'workflow_maker_form'
+
+    def post(self, request, *args, **kwargs):
+        allowed, _, retry_after = check_rate_limit(
+            'workflow_rerun', client_ip(request), 20, 3600, increment=True)
+        if not allowed:
+            resp = HttpResponse(
+                "Too many workflow reuse requests. Please try again later.",
+                content_type='text/plain; charset=utf-8',
+                status=429,
+            )
+            resp['Retry-After'] = str(retry_after)
+            return resp
+        return super().post(request, *args, **kwargs)
 
     # We duplicate the workflow and go to the workflow maker form
     def get_redirect_url(self, *args, **kwargs):
         # Duplicate workflow using ID and go to wmaker url...
         gi = self.request.galaxy
-        wk = get_object_or_404(Workflow, id_galaxy=kwargs['id'])
+        wk = get_object_or_404(
+            Workflow, id_galaxy=kwargs['id'],
+            galaxy_server=self.request.galaxy_server, deleted=False)
         workflow = wk.duplicate(gi)
-        #workflow.fetch_details(gi, self.restricted_toolset)
         workflow.save()
         kwargs['id'] = workflow.id_galaxy
         return super(RerunWorkflow, self).get_redirect_url(*args, **kwargs)

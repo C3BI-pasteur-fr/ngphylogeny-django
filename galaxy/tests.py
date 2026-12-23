@@ -54,6 +54,11 @@ class GalaxyUserGetGalaxyInstanceTest(TestCase):
         with self.assertRaises(ValueError):
             gu.get_galaxy_instance
 
+    def test_str_does_not_expose_api_key(self):
+        gu = GalaxyUser.objects.create(
+            user=self.user, galaxy_server=self.server, api_key='supersecretapikey123')
+        self.assertNotIn('supersecretapikey123', str(gu))
+
 
 class ConnectionGalaxySharedKeyTest(TestCase):
     """

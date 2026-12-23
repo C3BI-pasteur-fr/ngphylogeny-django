@@ -3,16 +3,19 @@ from datetime import datetime, timedelta, timezone as dt_timezone
 import io
 import json
 import re
+import tempfile
 import zipfile
 from urllib.error import HTTPError, URLError
 from urllib.parse import urljoin
 from urllib.request import Request, urlopen
 
 import requests
+from django import forms
 from django.contrib import messages
 from django.contrib.admin.views.decorators import staff_member_required
 from django.core import signing
 from django.core.cache import cache
+from django.core.exceptions import PermissionDenied
 from django.db.models import Q
 from django.http import Http404, HttpResponse
 from django.urls import reverse, reverse_lazy
@@ -32,7 +35,7 @@ from galaxy.decorator import connection_galaxy
 from galaxy.outage import (
     GALAXY_UNREACHABLE_EXCEPTIONS, galaxy_polling_paused, is_galaxy_outage,
     pause_galaxy_polling)
-from .access import get_managed_dataset, is_managed_history
+from .access import can_modify_history, get_managed_dataset, is_managed_history
 from .models import WorkspaceHistory
 from .reports import CATEGORY_LABELS, build_report_web_context
 from .rocrate import build_rocrate_metadata
@@ -312,7 +315,7 @@ def create_history(request, name='', wf_category='', wf_steps=''):
                             galaxy_server=server,
                             history_content_json = json.dumps(history),
                             history_info_json = json.dumps(history),
-                            source_ip=ip.get_client_ip(request),
+                            source_ip=(ip.get_client_ip(request) or '')[:45],
                             workflow_category=wf_category,
                             workflow_steps = wf_steps,
                             )
@@ -552,57 +555,57 @@ def export_all_zip(request, history_id):
     dataset_tool_ids, tool_names = resolve_dataset_tools(
         gi, galaxy_server, w.history, dataset_ids)
 
-    buf = io.BytesIO()
-    used_names = {'ro-crate-metadata.json', 'citations.bib'}
-    max_total_bytes = 100 * 1024 * 1024
-    written_bytes = 0
+    with tempfile.SpooledTemporaryFile(max_size=10 * 1024 * 1024) as buf:
+        used_names = {'ro-crate-metadata.json', 'citations.bib'}
+        max_total_bytes = 50 * 1024 * 1024
+        written_bytes = 0
 
-    with zipfile.ZipFile(buf, 'w', zipfile.ZIP_DEFLATED) as zf:
-        metadata = build_rocrate_metadata(w, dataset_tool_ids, tool_names)
-        zf.writestr('ro-crate-metadata.json', json.dumps(metadata, indent=2))
+        with zipfile.ZipFile(buf, 'w', zipfile.ZIP_DEFLATED) as zf:
+            metadata = build_rocrate_metadata(w, dataset_tool_ids, tool_names)
+            zf.writestr('ro-crate-metadata.json', json.dumps(metadata, indent=2))
 
-        bib_lines = []
-        for tid in set(dataset_tool_ids.values()):
-            try:
-                t = Tool.objects.get(id_galaxy=tid)
-                for c in t.citation_set.all():
-                    bib_lines.append(c.reference.strip())
-            except Tool.DoesNotExist:
-                pass
-        if bib_lines:
-            zf.writestr('citations.bib', '\n\n'.join(bib_lines) + '\n')
+            bib_lines = []
+            for tid in set(dataset_tool_ids.values()):
+                try:
+                    t = Tool.objects.get(id_galaxy=tid)
+                    for c in t.citation_set.all():
+                        bib_lines.append(c.reference.strip())
+                except Tool.DoesNotExist:
+                    pass
+            if bib_lines:
+                zf.writestr('citations.bib', '\n\n'.join(bib_lines) + '\n')
 
-        for f in steps:
-            if not f.get('visible', True):
-                continue
-            if 'ok' not in (f.get('state') or ''):
-                continue
-            ds_id = f.get('id')
-            if not ds_id:
-                continue
-            try:
-                ds_meta = gi.datasets.show_dataset(dataset_id=ds_id)
-                dlurl = ds_meta.get('download_url') if isinstance(ds_meta, dict) else None
-                if not dlurl:
+            for f in steps:
+                if not f.get('visible', True):
                     continue
-                req = Request(urljoin(gi.base_url, dlurl), headers={'x-api-key': gi.key})
-                with urlopen(req, timeout=20) as resp:
-                    payload = resp.read(max_total_bytes - written_bytes + 1)
-                if written_bytes + len(payload) > max_total_bytes:
+                if 'ok' not in (f.get('state') or ''):
                     continue
-                written_bytes += len(payload)
-                arcname = _safe_zip_filename(
-                    f.get('hid'),
-                    f.get('name') or ds_meta.get('name'),
-                    f.get('extension') or ds_meta.get('file_ext'),
-                    used_names,
-                )
-                zf.writestr(arcname, payload)
-            except (HTTPError, URLError, ConnectionError, requests.RequestException, OSError):
-                continue
+                ds_id = f.get('id')
+                if not ds_id:
+                    continue
+                try:
+                    ds_meta = gi.datasets.show_dataset(dataset_id=ds_id)
+                    dlurl = ds_meta.get('download_url') if isinstance(ds_meta, dict) else None
+                    if not dlurl:
+                        continue
+                    req = Request(urljoin(gi.base_url, dlurl), headers={'x-api-key': gi.key})
+                    with urlopen(req, timeout=20) as resp:
+                        payload = resp.read(max_total_bytes - written_bytes + 1)
+                    if written_bytes + len(payload) > max_total_bytes:
+                        continue
+                    written_bytes += len(payload)
+                    arcname = _safe_zip_filename(
+                        f.get('hid'),
+                        f.get('name') or ds_meta.get('name'),
+                        f.get('extension') or ds_meta.get('file_ext'),
+                        used_names,
+                    )
+                    zf.writestr(arcname, payload)
+                except (HTTPError, URLError, ConnectionError, requests.RequestException, OSError):
+                    continue
 
-    buf.seek(0)
-    response = HttpResponse(buf.read(), content_type='application/zip')
+        buf.seek(0)
+        response = HttpResponse(buf.read(), content_type='application/zip')
     response['Content-Disposition'] = (
         'attachment; filename="ngphylogeny-%s-results.zip"' % w.history)
     return response
@@ -777,6 +780,7 @@ class HistoryDetailView(WorkspaceHistoryObjectMixin, DetailView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         context['run_info'] = build_history_run_info(self.object)
+        context['can_modify_history'] = can_modify_history(self.request, self.object)
         return context
 
 
@@ -914,7 +918,7 @@ def get_dataset_citations(request, history_id):
 
 def ngphylo_citation():
     ref = """
-    <a target="_blank" href="https://doi.org/10.1093/nar/gkz303">
+    <a target="_blank" rel="noopener noreferrer" href="https://doi.org/10.1093/nar/gkz303">
     <div class="pub-date">2019</div>
     <div class="pub-content clear">
     <span class="pub-author-list">Lemoine, F. and Correia, D. and Lefort, V. and Doppelt-Azeroual, O. and Mareuil, F. and Cohen-Boulakia, S. and Gascuel, O.</span>
@@ -1140,8 +1144,30 @@ class WorkspacePermalinkView(View):
         return redirect('previous_analyses')
 
 
+class WorkspaceHistoryOwnerMixin(WorkspaceHistoryObjectMixin):
+    """
+    Restricts mutating/destructive workspace actions (delete, rename, email
+    change) to the history's authenticated owner, its creating browser
+    session, or staff/superusers.
+    """
+
+    def get_object(self, queryset=None):
+        obj = super().get_object(queryset=queryset)
+        if not can_modify_history(self.request, obj):
+            raise PermissionDenied("You do not have permission to modify this analysis.")
+        return obj
+
+
+class WorkspaceChangeEmailForm(forms.ModelForm):
+    email = forms.EmailField(required=False, max_length=100)
+
+    class Meta:
+        model = WorkspaceHistory
+        fields = ['email']
+
+
 @method_decorator(connection_galaxy, name="dispatch")
-class WorkspaceDeleteView(WorkspaceHistoryObjectMixin, DeleteView):
+class WorkspaceDeleteView(WorkspaceHistoryOwnerMixin, DeleteView):
     """
     Delete Workspace and history - GET renders a real confirmation page
     (templates/workspace/workspacehistory_confirm_delete.html), whose
@@ -1193,7 +1219,7 @@ class DeleteAllHistories(View):
         return redirect('previous_analyses')
 
 @method_decorator(connection_galaxy, name="dispatch")
-class WorkspaceRenameView(HistoryDetailView, UpdateView):
+class WorkspaceRenameView(WorkspaceHistoryOwnerMixin, HistoryDetailView, UpdateView):
     """
     Rename Workspace
     """
@@ -1205,12 +1231,12 @@ class WorkspaceRenameView(HistoryDetailView, UpdateView):
 
     
 @method_decorator(connection_galaxy, name="dispatch")
-class WorkspaceChangeEmailView(HistoryDetailView, UpdateView):
+class WorkspaceChangeEmailView(WorkspaceHistoryOwnerMixin, HistoryDetailView, UpdateView):
     """
     Change workspace contact Email
     """
     model = WorkspaceHistory
-    fields = ['email']
+    form_class = WorkspaceChangeEmailForm
     template_name = 'workspace/history.html'
 
     def get_success_url(self):

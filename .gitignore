@@ -8,3 +8,12 @@ db.sqlite3
 # docker-compose*.yml - holds real secrets (a Galaxy API key) for local
 # dev, never commit it. See .env.example.
 /.env
+/.env.*
+!/.env.example
+*.sql
+k8sdev-*.yaml
+k8sprod-*.yaml
+session
+worker_log
+.idea/
+.DS_Store

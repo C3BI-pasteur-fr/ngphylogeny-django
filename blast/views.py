@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
 from __future__ import unicode_literals
 
+from django.core.exceptions import PermissionDenied
+from django.shortcuts import get_object_or_404
 from django.views.generic.edit import FormView
 from django.views.generic import DetailView, DeleteView, TemplateView, View
 from django.urls import reverse_lazy
@@ -12,6 +14,7 @@ from .forms import BlastForm
 from .tasks import launch_ncbi_blast, launch_pasteur_blast, build_tree
 from .models import BlastRun, BlastSubject
 from workflows.models import Workflow
+from workspace.access import can_modify_blastrun
 from utils.antispam import HONEYPOT_FIELD
 from utils.ratelimit import check_submission_quota, record_submission
 
@@ -196,25 +199,19 @@ class BlastRunView(DetailView):
 
 class DeleteBlastSubjectView(DeleteView):
     """
-    No confirmation template - both GET and POST delete the single hit
-    directly, mark the parent BlastRun as RUNNING, and queue build_tree.
-    Same Django 4.x+ BaseDeleteView/FormMixin fix as DeleteBlastRunView
-    below (calling self.post() from get() built an unbound form whose
-    form_invalid() tried to render a nonexistent confirmation template,
-    producing a 500 TemplateDoesNotExist).
+    POST-only deletion of a single BLAST hit (prevents GET-based CSRF and
+    sequential-PK enumeration). Requires session ownership of the parent
+    BlastRun or staff privileges.
     """
     model = BlastSubject
+    http_method_names = ['post']
     success_url = 'blast_view'
 
-    def get(self, request, *args, **kwargs):
-        return self._delete_and_redirect()
-
     def post(self, request, *args, **kwargs):
-        return self._delete_and_redirect()
-
-    def _delete_and_redirect(self):
         subject = self.get_object()
         blastrun = subject.blastrun
+        if not can_modify_blastrun(request, blastrun):
+            raise PermissionDenied("You do not have permission to modify this BLAST run.")
         subject.delete()
         blastrun.tree = ""
         blastrun.status = blastrun.RUNNING
@@ -229,7 +226,9 @@ class DeleteBlastSequences(View):
 
     def post(self, request, *args, **kwargs):
         id = self.kwargs['pk']
-        blastrun = BlastRun.objects.get(pk=id)
+        blastrun = get_object_or_404(BlastRun, pk=id)
+        if not can_modify_blastrun(request, blastrun):
+            raise PermissionDenied("You do not have permission to modify this BLAST run.")
 
         for seqid in request.POST.getlist('todelete[]'):
             BlastSubject.objects.filter(blastrun__id=id, subject_id=seqid).delete()
@@ -246,34 +245,18 @@ class DeleteBlastSequences(View):
     
 class DeleteBlastRunView(DeleteView):
     """
-    No confirmation template - both GET and POST soft-delete straight
-    away. Django 4.x's BaseDeleteView.post() was rewritten to go through
-    FormMixin (get_form()/form_valid()/form_invalid()) and no longer
-    calls self.delete() at all - a get() that forwards to self.post()
-    (the old way to skip DeleteView's confirmation page) now builds an
-    unbound form (get_form_kwargs() only binds request.POST/FILES when
-    self.request.method is actually 'POST', which it isn't for a GET
-    request even though we're calling post() by hand), so
-    form.is_valid() is always False and it falls through to
-    form_invalid()'s default: render the (nonexistent, we never wanted
-    one) blastrun_confirm_delete.html - "TemplateDoesNotExist" instead
-    of a redirect. Overriding delete() no longer has any effect either
-    (see the DeleteViewCustomDeleteWarning this used to trigger) since
-    post() never calls it any more. Fixed by handling GET/POST directly,
-    bypassing FormMixin's form machinery entirely - this view never had
-    an actual form/confirmation page to validate against.
+    POST-only soft deletion of a BlastRun (prevents GET-based CSRF).
+    Requires session ownership of the BlastRun or staff privileges.
     """
     model = BlastRun
+    http_method_names = ['post']
     success_url = reverse_lazy('blast_form')
 
-    def get(self, request, *args, **kwargs):
-        return self._soft_delete_and_redirect()
-
     def post(self, request, *args, **kwargs):
-        return self._soft_delete_and_redirect()
-
-    def _soft_delete_and_redirect(self):
-        self.get_object().soft_delete()
+        blastrun = self.get_object()
+        if not can_modify_blastrun(request, blastrun):
+            raise PermissionDenied("You do not have permission to delete this BLAST run.")
+        blastrun.soft_delete()
         return HttpResponseRedirect(self.success_url)
 
 
@@ -281,9 +264,4 @@ class BlastRunFasta(DetailView):
     model = BlastRun
     template_name = 'blast/result_fasta.txt'
     content_type = 'text/plain'
-
-    def get_object(self):
-        o = super(BlastRunFasta, self).get_object()
-        add_blast_id_to_session(self.request, str(o.id))
-        return o
 

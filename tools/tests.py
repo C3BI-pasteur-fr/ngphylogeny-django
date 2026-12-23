@@ -694,3 +694,71 @@ class ToolFormTemplateXSSHardeningTest(TestCase):
         self.assertNotIn("compatible_inputs[i].id+\"'\"", source)
         self.assertIn(".text(item && item.name != null ? String(item.name) : '')", source)
 
+
+class ToolSecurityHardeningTest(TestCase):
+    """
+    Security regression tests for F-07 & F-09:
+    - ToolForm instances never share mutable mapping dicts across requests
+    - Citation.format() escapes raw HTML from BibTeX fields and adds noopener
+    - Hidden tools (visible=False) return 404 on tool_form
+    """
+
+    def setUp(self):
+        with patch('galaxy.models.requests.get',
+                   return_value=Mock(status_code=200,
+                                      json=lambda: {'version_major': '25.1'})):
+            self.server = Server.objects.create(
+                url='http://fake-galaxy.example.org', current=True)
+        user = User.objects.create_user('sec-tool-admin')
+        GalaxyUser.objects.create(
+            user=user, galaxy_server=self.server, api_key='fakekey',
+            anonymous=True)
+
+    def test_tool_form_instances_do_not_share_mutable_state(self):
+        params_a = [{'name': 'alpha', 'type': 'text', 'value': '1', 'label': 'Alpha'}]
+        params_b = [{'name': 'beta', 'type': 'text', 'value': '2', 'label': 'Beta'}]
+        f1 = ToolForm(tool_params=params_a)
+        f2 = ToolForm(tool_params=params_b)
+        self.assertIsNot(f1.fields_ids_mapping, f2.fields_ids_mapping)
+        self.assertIsNot(f1.fields_ext_mapping, f2.fields_ext_mapping)
+        self.assertEqual(list(f1.fields_ids_mapping.values()), ['alpha'])
+        self.assertEqual(list(f2.fields_ids_mapping.values()), ['beta'])
+
+    def test_citation_format_escapes_html_and_adds_noopener(self):
+        with patch('tools.models.requests.get',
+                   return_value=Mock(status_code=200, json=lambda: {
+                       'id': 'xss_tool', 'name': 'XSS', 'version': '1.0',
+                       'inputs': [], 'outputs': [],
+                   })):
+            tool = Tool.objects.create(
+                galaxy_server=self.server, id_galaxy='xss_tool',
+                name='XSS', description='d', version='1.0')
+        cit = Citation.objects.create(
+            tool=tool,
+            reference=(
+                '@article{x2026,'
+                'author={Alice <script>alert(1)</script>},'
+                'title={Title <img src=x onerror=alert(1)>},'
+                'journal={J},'
+                'year={2026},'
+                'doi={10.1000/abc" onclick="alert(1)}'
+                '}'
+            ))
+        [html] = cit.format()
+        self.assertNotIn('<script>', html)
+        self.assertNotIn('<img', html)
+        self.assertNotIn('onclick=', html)
+        self.assertIn('rel="noopener noreferrer"', html)
+
+    def test_hidden_tool_returns_404_on_tool_form(self):
+        with patch('tools.models.requests.get',
+                   return_value=Mock(status_code=200, json=lambda: {
+                       'id': 'hidden_tool', 'name': 'Hidden', 'version': '1.0',
+                       'inputs': [], 'outputs': [],
+                   })):
+            hidden = Tool.objects.create(
+                galaxy_server=self.server, id_galaxy='hidden_tool',
+                name='Hidden', description='d', version='1.0', visible=False)
+        resp = self.client.get(reverse('tool_form', kwargs={'pk': hidden.pk}))
+        self.assertEqual(resp.status_code, 404)
+

@@ -18,12 +18,17 @@ python manage.py createcachetable
 python manage.py collectstatic --noinput
 
 # Create the admin user if it doesn't already exist yet (won't clobber its
-# password on every restart).
-python manage.py shell -c "
+# password on every restart). Reads env vars inside Python rather than
+# interpolating them into shell strings.
+python manage.py shell -c '
+import os
 from django.contrib.auth.models import User
-if not User.objects.filter(username='${NGPHYLO_ADMIN_USER:-admin}').exists():
-    User.objects.create_superuser('${NGPHYLO_ADMIN_USER:-admin}', '${NGPHYLO_ADMIN_EMAIL:-admin@example.org}', '${NGPHYLO_ADMIN_PASSWORD:-password}')
-"
+username = os.environ.get("NGPHYLO_ADMIN_USER") or "admin"
+email = os.environ.get("NGPHYLO_ADMIN_EMAIL") or "admin@example.org"
+password = os.environ.get("NGPHYLO_ADMIN_PASSWORD") or "password"
+if not User.objects.filter(username=username).exists():
+    User.objects.create_superuser(username, email, password)
+'
 python manage.py loaddata tool_flags
 
 # Link to a Galaxy server and import its tools/workflows - only if one was
@@ -34,7 +39,7 @@ python manage.py loaddata tool_flags
 if [ -n "${NGPHYLO_GALAXY_URL:-}" ] && [ -n "${NGPHYLO_GALAXY_KEY:-}" ]; then
     echo "Linking Galaxy server at $NGPHYLO_GALAXY_URL ..."
     python manage.py creategalaxyserver --url="$NGPHYLO_GALAXY_URL" --activate
-    python manage.py addgalaxykey --user "${NGPHYLO_ADMIN_USER:-admin}" --galaxyurl "$NGPHYLO_GALAXY_URL" --galaxykey "$NGPHYLO_GALAXY_KEY"
+    python manage.py addgalaxykey --user "${NGPHYLO_ADMIN_USER:-admin}" --galaxyurl "$NGPHYLO_GALAXY_URL"
     python manage.py importtools --galaxyurl="$NGPHYLO_GALAXY_URL" --query="phylogeny" --flags=toolflags.txt --force --inputfields=toolfields.txt
     python manage.py import_links --linkfile=toollinks.txt
     if [ -n "${NGPHYLO_GALAXY_WORKFLOW_IDS:-}" ]; then

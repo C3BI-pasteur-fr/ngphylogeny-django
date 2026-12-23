@@ -2,9 +2,12 @@
 {% load static %}
 {% block title %}History
 {% if object.workflow %}
-<a href="{% url 'workflow_rerun' object.workflow.id_galaxy %}" class="btn btn-warning" title="Reuse workflow skeleton">
-  <i class="bi bi-arrow-repeat"></i> Reuse
-</a>
+<form method="post" action="{% url 'workflow_rerun' object.workflow.id_galaxy %}" class="d-inline">
+  {% csrf_token %}
+  <button type="submit" class="btn btn-warning" title="Reuse workflow skeleton">
+    <i class="bi bi-arrow-repeat"></i> Reuse
+  </button>
+</form>
 
 {% endif %}
 

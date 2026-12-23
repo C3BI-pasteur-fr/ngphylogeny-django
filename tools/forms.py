@@ -162,7 +162,8 @@ class ToolForm(forms.Form):
         return field_id
 
     def parse_galaxy_input_tool(self, list_inputs,
-                                cond_name='', whitelist=list()):
+                                cond_name='', whitelist=None):
+        whitelist = whitelist or []
 
         fields_created = []
         for input_tool in list_inputs:
@@ -222,18 +223,18 @@ class ToolForm(forms.Form):
     def __init__(self, tool_params=None,
                  tool_id=None, whitelist=None,
                  data=None, prefix=None, session_files=None,
-                 fields_ids_mapping={}, n=0, tool_name=None):
+                 fields_ids_mapping=None, n=0, tool_name=None):
         super(ToolForm, self).__init__(data=data, prefix=prefix)
-        self.tool_params = tool_params or self.tool_params
-        self.visible_field = whitelist or self.visible_field
-        self.fields_ids_mapping = fields_ids_mapping
-        self.tool_id = tool_id or self.tool_id
+        self.tool_params = list(tool_params or [])
+        self.visible_field = list(whitelist or [])
+        self.fields_ids_mapping = {} if fields_ids_mapping is None else fields_ids_mapping
+        self.fields_ext_mapping = {}
+        self.tool_id = tool_id
         self.input_file_ids = []
         self.n = n
-        self.tool_name = tool_name
+        self.tool_name = tool_name or ""
         # To propose compatible session files as input
-        if session_files:
-            self.session_files = session_files
+        self.session_files = dict(session_files) if session_files else {}
         self.helper = FormHelper(self)
         self.helper.form_class = 'blueForms'
         self.helper.form_tag = False

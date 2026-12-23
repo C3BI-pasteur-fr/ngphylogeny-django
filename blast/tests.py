@@ -61,7 +61,7 @@ class BlastViewTest(TestCase):
             'sequence': '>q1\nACGTACGTACGT\n',
             'server': BlastRun.NCBI,
             'program': 'blastn',
-            'database': 'nt',
+            'database': 'nr',
             'hitslimit': 50,
             'evalue': 0.001,
             'coverage': 0.6,
@@ -72,7 +72,7 @@ class BlastViewTest(TestCase):
         self.assertEqual(response.status_code, 302)
         run = BlastRun.objects.get()
         self.assertEqual(run.blastprog, 'blastn')
-        self.assertEqual(run.database, 'nt')
+        self.assertEqual(run.database, 'nr')
         self.assertEqual(run.maxseqs, 50)
         self.assertAlmostEqual(run.evalue, 0.001)
         self.assertAlmostEqual(run.coverage, 0.6)
@@ -84,7 +84,7 @@ class BlastViewTest(TestCase):
             'sequence': '>q1\nACGTACGTACGT\n',
             'server': BlastRun.NCBI,
             'program': 'blastn',
-            'database': 'nt',
+            'database': 'nr',
             'hitslimit': 50,
             'evalue': 0.001,
             'coverage': 0.6,
@@ -113,15 +113,29 @@ class DeleteBlastRunViewTest(TestCase):
     def _run(self):
         return BlastRun.objects.create(query_id="", query_seq="")
 
-    def test_get_soft_deletes_and_redirects(self):
-        b = self._run()
-        response = self.client.get('/blast/%s/delete' % b.id)
-        self.assertRedirects(response, '/blast/')
-        b.refresh_from_db()
-        self.assertTrue(b.deleted)
+    def _own_in_session(self, b):
+        session = self.client.session
+        session['blastruns'] = [str(b.id)]
+        session.save()
 
-    def test_post_soft_deletes_and_redirects(self):
+    def test_get_is_method_not_allowed(self):
         b = self._run()
+        self._own_in_session(b)
+        response = self.client.get('/blast/%s/delete' % b.id)
+        self.assertEqual(response.status_code, 405)
+        b.refresh_from_db()
+        self.assertFalse(b.deleted)
+
+    def test_post_without_session_ownership_returns_403(self):
+        b = self._run()
+        response = self.client.post('/blast/%s/delete' % b.id)
+        self.assertEqual(response.status_code, 403)
+        b.refresh_from_db()
+        self.assertFalse(b.deleted)
+
+    def test_post_with_session_ownership_soft_deletes_and_redirects(self):
+        b = self._run()
+        self._own_in_session(b)
         response = self.client.post('/blast/%s/delete' % b.id)
         self.assertRedirects(response, '/blast/')
         b.refresh_from_db()
@@ -611,23 +625,38 @@ class DeleteBlastSubjectViewTest(TestCase):
         )
         return run, subj
 
+    def _own_in_session(self, run):
+        session = self.client.session
+        session['blastruns'] = [str(run.id)]
+        session.save()
+
     @patch('blast.views.build_tree')
-    def test_get_deletes_subject_queues_tree_rebuild_and_redirects(self, mock_build_tree):
+    def test_get_is_method_not_allowed(self, mock_build_tree):
         run, subj = self._make_run_with_subject()
+        self._own_in_session(run)
         response = self.client.get('/blast/subject/%s/delete' % subj.id)
+        self.assertEqual(response.status_code, 405)
+        self.assertTrue(BlastSubject.objects.filter(pk=subj.pk).exists())
+        mock_build_tree.delay.assert_not_called()
+
+    @patch('blast.views.build_tree')
+    def test_post_without_session_ownership_returns_403(self, mock_build_tree):
+        run, subj = self._make_run_with_subject()
+        response = self.client.post('/blast/subject/%s/delete' % subj.id)
+        self.assertEqual(response.status_code, 403)
+        self.assertTrue(BlastSubject.objects.filter(pk=subj.pk).exists())
+        mock_build_tree.delay.assert_not_called()
+
+    @patch('blast.views.build_tree')
+    def test_post_with_session_ownership_deletes_subject_and_queues_rebuild(self, mock_build_tree):
+        run, subj = self._make_run_with_subject()
+        self._own_in_session(run)
+        response = self.client.post('/blast/subject/%s/delete' % subj.id)
         self.assertRedirects(response, '/blast/%s' % run.id)
         self.assertFalse(BlastSubject.objects.filter(pk=subj.pk).exists())
         run.refresh_from_db()
         self.assertEqual(run.tree, '')
         self.assertEqual(run.status, BlastRun.RUNNING)
-        mock_build_tree.delay.assert_called_once_with(run.id)
-
-    @patch('blast.views.build_tree')
-    def test_post_deletes_subject_queues_tree_rebuild_and_redirects(self, mock_build_tree):
-        run, subj = self._make_run_with_subject()
-        response = self.client.post('/blast/subject/%s/delete' % subj.id)
-        self.assertRedirects(response, '/blast/%s' % run.id)
-        self.assertFalse(BlastSubject.objects.filter(pk=subj.pk).exists())
         mock_build_tree.delay.assert_called_once_with(run.id)
 
 
@@ -686,6 +715,79 @@ class BlastSendToPhylogenyAndTreeSyncTest(TestCase):
         kwargs = view.get_form_kwargs()
         self.assertEqual(kwargs['initial']['blast_run'], str(run.id))
         self.assertIn((str(run.id), 'query_pre'), kwargs['blastruns'])
+
+
+class BlastSecurityValidationTest(TestCase):
+    """
+    Security regression tests for F-04 & F-07:
+    - BlastForm rejects disabled servers, invalid programs/databases, and bad emails
+    - launch_pasteur_blast refuses execution when Pasteur is deactivated or DB invalid
+    - DeleteBlastSequences enforces session/staff ownership (403 for non-owners)
+    """
+
+    def _base_payload(self, **overrides):
+        from utils.powcaptcha import make_pow_proof
+        payload = {
+            'sequence': '>q1\nACGTACGTACGT\n',
+            'server': BlastRun.NCBI,
+            'program': 'blastn',
+            'database': 'nr',
+            'hitslimit': 50,
+            'evalue': 0.001,
+            'coverage': 0.6,
+            'email': '',
+        }
+        payload.update(make_pow_proof(difficulty=1))
+        payload.update(overrides)
+        return payload
+
+    def test_blast_form_rejects_disabled_pasteur_server(self):
+        blasts = copy.deepcopy(settings.BLASTS)
+        blasts['pasteur']['activated'] = False
+        with override_settings(BLASTS=blasts):
+            from blast.forms import BlastForm
+            form = BlastForm(data=self._base_payload(
+                server=BlastRun.PASTEUR,
+                program=_pasteur_blastn_prog(),
+                database='nt',
+            ))
+            self.assertFalse(form.is_valid())
+            self.assertIn('server', form.errors)
+
+    def test_blast_form_rejects_disallowed_database_and_invalid_email(self):
+        from blast.forms import BlastForm
+        bad_db = BlastForm(data=self._base_payload(database='nonexistent_db'))
+        self.assertFalse(bad_db.is_valid())
+        self.assertIn('database', bad_db.errors)
+
+        bad_email = BlastForm(data=self._base_payload(email='not-an-email'))
+        self.assertFalse(bad_email.is_valid())
+        self.assertIn('email', bad_email.errors)
+
+    @patch('blast.tasks.galaxy_connection')
+    def test_launch_pasteur_blast_refuses_when_disabled(self, mock_gc):
+        blasts = copy.deepcopy(settings.BLASTS)
+        blasts['pasteur']['activated'] = False
+        b = BlastRun.objects.create(query_id="", query_seq="")
+        with override_settings(BLASTS=blasts):
+            launch_pasteur_blast(
+                b.id, ">s1\nACGTACGTAC\n", _pasteur_blastn_prog(), 'nt', 0.00001, 0.8, 10)
+        b.refresh_from_db()
+        self.assertEqual(b.status, BlastRun.ERROR)
+        mock_gc.assert_not_called()
+
+    def test_delete_blast_sequences_returns_403_for_non_owner(self):
+        run = BlastRun.objects.create(
+            query_id='q1', query_seq='ACGT', status=BlastRun.FINISHED)
+        subj = BlastSubject.objects.create(
+            subject_id='s1', subject_seq='ACGT', subject_fullseq='ACGT',
+            blastrun=run)
+        resp = self.client.post('/blast/deletesequences/', {
+            'run': str(run.id),
+            'sequences': str(subj.id),
+        })
+        self.assertEqual(resp.status_code, 403)
+        self.assertTrue(BlastSubject.objects.filter(pk=subj.pk).exists())
 
 
 

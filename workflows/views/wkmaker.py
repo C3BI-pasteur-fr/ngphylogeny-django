@@ -1,5 +1,7 @@
 import random
 import string
+import uuid
+from urllib.parse import urlencode
 
 from django.contrib import messages
 from django.shortcuts import get_object_or_404, render, redirect
@@ -89,9 +91,25 @@ def workflows_alacarte_build(request):
                 tools.append(select_tool_pk)
             previous_tool = select_tool_pk
         if form_is_valid:
-            dict_tools = Tool.objects.in_bulk(tools)
-            # sort tool
-            list_tool = [dict_tools.get(int(t)) for t in tools]
+            try:
+                tool_pks = [int(t) for t in tools]
+            except (TypeError, ValueError):
+                messages.add_message(
+                    request, messages.ERROR, "Invalid tool selection.")
+                tool_pks = []
+            allowed_qs = Tool.objects.filter(
+                galaxy_server=request.galaxy_server,
+                visible=True,
+                toolflag__name=WORKFLOW_MAKER_FLAG,
+            )
+            dict_tools = allowed_qs.in_bulk(tool_pks)
+            # sort tool, rejecting any PK outside the allowed set
+            if tool_pks and len(dict_tools) != len(set(tool_pks)):
+                messages.add_message(
+                    request, messages.ERROR, "Invalid or unavailable tool selected.")
+                list_tool = []
+            else:
+                list_tool = [dict_tools[t] for t in tool_pks]
             if list_tool:
                 gi = request.galaxy
                 server = request.galaxy_server
@@ -113,7 +131,11 @@ def workflows_alacarte_build(request):
                         target_url = reverse("workflow_maker_form", args=[wk.id_galaxy])
                         blast_id = (request.POST.get('blast') or request.GET.get('blast') or '').strip()
                         if blast_id:
-                            target_url = f"{target_url}?blast={blast_id}"
+                            try:
+                                parsed_blast = str(uuid.UUID(blast_id))
+                                target_url = "%s?%s" % (target_url, urlencode({'blast': parsed_blast}))
+                            except (ValueError, TypeError):
+                                pass
                         return redirect(target_url)
                 gi.histories.delete_history(history_id, purge=True)
     context = {

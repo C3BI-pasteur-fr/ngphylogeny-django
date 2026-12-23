@@ -374,6 +374,7 @@ class GalaxyUnavailableTest(TestCase):
             response, 'workflows/galaxy_unavailable.html')
 
     def test_maintenance_redirect_on_alacarte_post_returns_503(self):
+        from tools.models import ToolFlag
         with patch('tools.models.requests.get',
                    return_value=Mock(status_code=200, json=lambda: {
                        'id': 'mafft', 'name': 'ignored', 'version': '1.0',
@@ -382,6 +383,9 @@ class GalaxyUnavailableTest(TestCase):
             tool = Tool.objects.create(
                 galaxy_server=self.server, id_galaxy='mafft',
                 name='MAFFT', description='Alignment', version='1.0')
+        wmake_flag, _ = ToolFlag.objects.get_or_create(
+            name='wmake', defaults={'verbose_name': 'Workflow Maker', 'rank': 0})
+        wmake_flag.tool.add(tool)
         from utils.powcaptcha import make_pow_proof
         payload = {'algn': tool.pk}
         payload.update(make_pow_proof(difficulty=1))
@@ -605,6 +609,7 @@ class WorkflowAdvancedSubmitCleanupTest(TestCase):
             data.update(make_pow_proof(difficulty=1))
         request = RequestFactory().post('/workflows/advanced/fake/full', data)
         request.session = self.client.session
+        request.session['files'] = {'fakedatasetid': {'id': 'fakedatasetid'}}
         request.user = AnonymousUser()
         request.galaxy_server = self.server
         request.galaxy = Mock()
@@ -633,6 +638,8 @@ class WorkflowAdvancedSubmitCleanupTest(TestCase):
 
         with patch('workflows.views.wkadvanced.create_history',
                    return_value=Mock(history='fakehistid')), \
+             patch('workflows.views.wkadvanced.measure_managed_galaxy_dataset',
+                   return_value=(4, 10, False)), \
              patch('workflows.views.wkadvanced.delete_history') as delete_history_mock:
             with self.assertRaises(Exception):
                 view.post(request)
@@ -646,6 +653,8 @@ class WorkflowAdvancedSubmitCleanupTest(TestCase):
 
         with patch('workflows.views.wkadvanced.create_history',
                    return_value=Mock(history='fakehistid')), \
+             patch('workflows.views.wkadvanced.measure_managed_galaxy_dataset',
+                   return_value=(4, 10, False)), \
              patch('workflows.views.wkadvanced.delete_history') as delete_history_mock:
             view.post(request)
 
@@ -669,6 +678,8 @@ class WorkflowAdvancedSubmitCleanupTest(TestCase):
 
         with patch('workflows.views.wkadvanced.create_history',
                    return_value=Mock(history='fakehistid')), \
+             patch('workflows.views.wkadvanced.measure_managed_galaxy_dataset',
+                   return_value=(4, 10, False)), \
              patch('workflows.views.wkadvanced.delete_history') as delete_history_mock, \
              patch('workflows.views.wkadvanced.render',
                    return_value=HttpResponse()):
@@ -787,3 +798,69 @@ class WorkflowAdvancedBootstrapDetectionTest(TestCase):
             self._run('sh')
         except WorkflowInputFileFormatError:
             self.fail("should not reject: bootstrap wasn't actually selected")
+
+
+class WorkflowSecurityHardeningTest(TestCase):
+    """
+    Security regression tests for F-08, F-09, F-13:
+    - RerunWorkflow rejects GET (405), ignores deleted workflows (404), and enforces rate limits (429)
+    - workflows_alacarte_build rejects non-wmake/hidden tools
+    - workflows_form.html escapes HTML in step.annotation
+    """
+
+    def setUp(self):
+        from django.core.cache import cache
+        cache.clear()
+        with patch('galaxy.models.requests.get',
+                   return_value=Mock(status_code=200,
+                                      json=lambda: {'version_major': '25.1'})):
+            self.server = Server.objects.create(
+                url='http://fake-galaxy.example.org', current=True)
+        user = User.objects.create_user('wf-sec-admin')
+        GalaxyUser.objects.create(
+            user=user, galaxy_server=self.server, api_key='fakekey',
+            anonymous=True)
+        self.wf = Workflow.objects.create(
+            galaxy_server=self.server, id_galaxy='wf-live',
+            name='Live WF', category='duplicated', description='d',
+            slug='wf-live-slug', deleted=False)
+        self.deleted_wf = Workflow.objects.create(
+            galaxy_server=self.server, id_galaxy='wf-del',
+            name='Deleted WF', category='duplicated', description='d',
+            slug='wf-del-slug', deleted=True)
+
+    def test_rerun_workflow_rejects_get_and_deleted_and_rate_limits(self):
+        url = reverse('workflow_rerun', kwargs={'id': self.wf.id_galaxy})
+        self.assertEqual(self.client.get(url).status_code, 405)
+
+        del_url = reverse('workflow_rerun', kwargs={'id': self.deleted_wf.id_galaxy})
+        self.assertEqual(self.client.post(del_url).status_code, 404)
+
+        with patch('workflows.views.generic.check_rate_limit',
+                   return_value=(False, 21, 120)):
+            resp = self.client.post(url)
+        self.assertEqual(resp.status_code, 429)
+        self.assertEqual(resp['Retry-After'], '120')
+
+    def test_alacarte_rejects_tool_without_wmake_flag(self):
+        from utils.powcaptcha import make_pow_proof
+        with patch('tools.models.requests.get',
+                   return_value=Mock(status_code=200, json=lambda: {
+                       'id': 'non_wmake', 'name': 'NonWmake', 'version': '1.0',
+                       'inputs': [], 'outputs': [],
+                   })):
+            tool = Tool.objects.create(
+                galaxy_server=self.server, id_galaxy='non_wmake',
+                name='NonWmake', description='d', version='1.0', visible=True)
+        payload = {'algn': tool.pk}
+        payload.update(make_pow_proof(difficulty=1))
+        with patch('bioblend.galaxy.histories.HistoryClient.create_history') as create_hist:
+            resp = self.client.post(reverse('workflows_alacarte'), payload)
+        self.assertEqual(resp.status_code, 200)
+        create_hist.assert_not_called()
+
+    def test_workflows_form_template_does_not_mark_annotation_safe(self):
+        from django.template.loader import get_template
+        source = get_template('workflows/workflows_form.html').template.source
+        self.assertNotIn('step.annotation | safe', source)
+        self.assertNotIn('step.annotation|safe', source)

@@ -395,7 +395,8 @@ class AccountDeleteViewTest(TestCase):
             self, mock_delete_history, mock_delete_workflow):
         self.client.login(username='alice', password='secretpass')
 
-        response = self.client.post(reverse('delete_account'), {'yes': ''})
+        response = self.client.post(
+            reverse('delete_account'), {'yes': '', 'password': 'secretpass'})
 
         self.assertRedirects(response, reverse('home'))
         self.assertFalse(User.objects.filter(username='alice').exists())
@@ -406,22 +407,49 @@ class AccountDeleteViewTest(TestCase):
 
     @patch('account.views.deletegalaxyworkflow.delay')
     @patch('account.views.deletegalaxyhistory.delay')
+    def test_posting_yes_without_valid_password_does_not_delete_account(
+            self, mock_delete_history, mock_delete_workflow):
+        self.client.login(username='alice', password='secretpass')
+
+        for bad_pw in ('', 'wrongpass'):
+            resp = self.client.post(
+                reverse('delete_account'), {'yes': '', 'password': bad_pw})
+            self.assertEqual(resp.status_code, 200)
+            self.assertContains(resp, 'current password')
+            self.assertTrue(User.objects.filter(username='alice').exists())
+
+        mock_delete_history.assert_not_called()
+        mock_delete_workflow.assert_not_called()
+
+    @patch('account.views.deletegalaxyworkflow.delay')
+    @patch('account.views.deletegalaxyhistory.delay')
     def test_histories_survive_deleted_and_detached_not_hard_deleted(
             self, mock_delete_history, mock_delete_workflow):
         # The actual point of this whole design: workspace.reports's
         # usage counts must still see these rows after the account is
         # gone - a hard CASCADE delete (the FK's own default behavior,
         # unless explicitly detached first) would silently erase them.
+        with patch('workspace.models.WorkspaceHistory.rename'):
+            WorkspaceHistory.objects.create(
+                history='h-old-deleted', name='Already deleted', email='',
+                monitored=True, finished=True, deleted=True,
+                source_ip='127.0.0.1', workflow_category='Tool',
+                workflow_steps='MAFFT', galaxy_server=self.server,
+                user=self.user)
         self.client.login(username='alice', password='secretpass')
 
-        self.client.post(reverse('delete_account'), {'yes': ''})
+        self.client.post(
+            reverse('delete_account'), {'yes': '', 'password': 'secretpass'})
 
         h1 = WorkspaceHistory.objects.get(history='h1')
         h2 = WorkspaceHistory.objects.get(history='h2')
+        h_old = WorkspaceHistory.objects.get(history='h-old-deleted')
         self.assertTrue(h1.deleted)
         self.assertTrue(h2.deleted)
+        self.assertTrue(h_old.deleted)
         self.assertIsNone(h1.user)
         self.assertIsNone(h2.user)
+        self.assertIsNone(h_old.user)
         self.workflow.refresh_from_db()
         self.assertTrue(self.workflow.deleted)
 
@@ -431,7 +459,8 @@ class AccountDeleteViewTest(TestCase):
             self, mock_delete_history, mock_delete_workflow):
         self.client.login(username='alice', password='secretpass')
 
-        self.client.post(reverse('delete_account'), {'yes': ''})
+        self.client.post(
+            reverse('delete_account'), {'yes': '', 'password': 'secretpass'})
         response = self.client.get(reverse('account'))
 
         self.assertEqual(response.status_code, 302)
@@ -458,7 +487,8 @@ class AccountDeleteViewTest(TestCase):
         self.client.login(username='alice', password='secretpass')
 
         response = self.client.post(
-            reverse('delete_account'), {'yes': ''}, follow=True)
+            reverse('delete_account'), {'yes': '', 'password': 'secretpass'},
+            follow=True)
 
         self.assertContains(
             response, 'Your account and its analyses have been deleted')

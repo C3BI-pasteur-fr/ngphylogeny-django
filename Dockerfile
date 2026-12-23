@@ -38,7 +38,12 @@ COPY . .
 ARG GIT_COMMIT=""
 RUN echo "$GIT_COMMIT" > /home/ngphylo/GIT_COMMIT
 
-RUN chmod +x docker/init.sh
+RUN chmod +x docker/init.sh \
+    && groupadd --gid 1000 ngphylo \
+    && useradd --uid 1000 --gid 1000 --home-dir /home/ngphylo --shell /bin/bash ngphylo \
+    && chown -R ngphylo:ngphylo /home/ngphylo
+
+USER ngphylo
 
 # Baked in at build time, not run by docker/init.sh alone: on Kubernetes,
 # the one-shot init Job and the web Deployment are separate pods with no

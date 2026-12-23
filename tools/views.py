@@ -2,6 +2,7 @@ from __future__ import unicode_literals
 
 import ast
 import json
+import logging
 import tempfile
 
 import requests
@@ -14,6 +15,7 @@ from django.views.generic import DetailView, ListView
 from bioblend.galaxyclient import ConnectionError
 from django.db.utils import OperationalError
 
+from data.views import measure_managed_galaxy_dataset
 from galaxy.decorator import connection_galaxy, galaxy_connection
 from workspace.views import create_history, delete_history
 from .biotools import extract_galaxy_biotools_xrefs, fetch_biotools_info
@@ -24,6 +26,8 @@ from workspace.tasks import initializeworkspacejob
 from utils import biofile
 from utils.powcaptcha import render_pow_widget, verify_pow_data
 from utils.ratelimit import check_submission_quota, record_submission
+
+logger = logging.getLogger(__name__)
 
 class ToolListView(ListView):
     """
@@ -154,7 +158,8 @@ def tool_exec_view(request, pk, store_output=None):
     gi = request.galaxy
     message = ""
 
-    tool_obj = get_object_or_404(Tool, pk=pk)
+    tool_obj = get_object_or_404(
+        Tool, pk=pk, visible=True, galaxy_server__current=True)
 
     toolfield, created = ToolFieldWhiteList.objects.get_or_create(
         tool=tool_obj, context='t')
@@ -188,94 +193,40 @@ def tool_exec_view(request, pk, store_output=None):
                 inputs_data = set(tool_form.input_file_ids)
                 nboot = 0
                 boot = False
-                for key, value in request.POST.items():
-                    if not key in inputs_data:
-                        if fields.get(key,"") == 'bootstrap|replicates':
-                            nboot = value
-                        if (fields.get(key,"") == 'bootstrap|do_bootstrap' and value == 'true' or
-                            fields.get(key,"") == 'bootstrap|support' and (value == 'boot' or value == '1')):
-                            boot = True
-                        tool_inputs.set_param(fields.get(key), value)
+                for key, value in tool_form.cleaned_data.items():
+                    if key in inputs_data:
+                        continue
+                    param_name = fields.get(key)
+                    if not param_name:
+                        continue
+                    galaxy_val = (
+                        ('true' if value else 'false')
+                        if isinstance(value, bool)
+                        else value
+                    )
+                    if param_name == 'bootstrap|replicates':
+                        try:
+                            nboot = int(value or 0)
+                        except (TypeError, ValueError):
+                            nboot = 0
+                    if ((param_name == 'bootstrap|do_bootstrap' and galaxy_val == 'true')
+                            or (param_name == 'bootstrap|support' and str(galaxy_val) in ('boot', '1'))):
+                        boot = True
+                    tool_inputs.set_param(param_name, galaxy_val)
                 if not boot:
                     nboot = 0
+                session_files = request.session.get('files') or {}
                 for inputfile in inputs_data:
                     outputs = ""
                     uploaded_file = ""
                     if request.FILES:
                         uploaded_file = request.FILES.get(inputfile, '')
 
-                    tmp_file = tempfile.NamedTemporaryFile()
                     if uploaded_file:
-                        for chunk in uploaded_file.chunks():
-                            tmp_file.write(chunk)
-                        tmp_file.flush()
-                        # Rewrite sequence ids to something every
-                        # downstream Galaxy tool will tokenize
-                        # identically - see
-                        # biofile.sanitize_fasta_content's own
-                        # docstring for the real production bug this
-                        # prevents from recurring. Same code as
-                        # data.views.UploadMixin.upload_file() and
-                        # workflows.views.wkadvanced.
-                        # process_file_to_upload() - not covered by its
-                        # own dedicated view-level test here (this
-                        # view's own setup - ToolForm/
-                        # ToolFieldWhiteList/gi.tools.show_tool - is
-                        # substantial and unrelated to what's being
-                        # verified), see data.tests.
-                        # UploadMixinSanitizesFastaTest and workflows.
-                        # tests.ProcessFileToUploadTest for the same
-                        # sanitize_fasta_content() call proven correct
-                        # against the other two submission paths.
-                        # sanitize_sequence_content, not
-                        # sanitize_fasta_content directly - this view
-                        # explicitly accepts "phylip" as a real type
-                        # below (type in ["fasta", "phylip"]), unlike
-                        # the other two submission paths.
-                        tmp_file.seek(0)
-                        sanitized = biofile.sanitize_sequence_content(tmp_file.read())
-                        tmp_file.seek(0)
-                        tmp_file.truncate()
-                        tmp_file.write(sanitized)
-                        tmp_file.flush()
-                        # send file to galaxy after verifying the
-                        # allowed extensions
-                        type = biofile.detect_type(tmp_file.name)
-                        nseq, length, seqaa = biofile.nb_sequences(tmp_file.name, type)
-                        if type in ["fasta", "phylip"] and nseq <= 3:
-                            msg='Input Sequence file should contain more than 3 sequences for field %s' % (
-                                fields.get(inputfile))
-                            raise ValueError(msg)
-                        if type in ["fasta", "phylip"]:
-                            reason = tool_obj.rejection_reason(nseq, length, nboot, seqaa)
-                            if reason:
-                                raise ValueError('Given data is too large to run with this tool: %s' % reason)
-                        if type in exts.get(inputfile, ""):
-                            if wksph is None:
-                                wksph = create_history(request,
-                                                       name="Analyse with " + tool_obj.name,
-                                                       wf_category="Tool",
-                                                       wf_steps=tool_obj.name)
-                            outputs = gi.tools.upload_file(path=tmp_file.name,
-                                                           file_name=uploaded_file.name,
-                                                           history_id=wksph.history,
-                                                           file_type=type)
-                        else:
-                            raise ValueError('File format of file %s is not allowed for field %s' % (
-                                uploaded_file.name, fields.get(inputfile)))
-                    else:
-                        # else paste content
-                        content = request.POST.get(inputfile)
-                        galaxyfile = request.POST.get(
-                            "galaxyfile_" + inputfile)
-                        if content:
-                            tmp_file = tempfile.NamedTemporaryFile()
-                            tmp_file.write(content)
+                        with tempfile.NamedTemporaryFile() as tmp_file:
+                            for chunk in uploaded_file.chunks():
+                                tmp_file.write(chunk)
                             tmp_file.flush()
-                            # Same sanitization as the uploaded_file
-                            # branch above - see
-                            # biofile.sanitize_sequence_content's own
-                            # docstring.
                             tmp_file.seek(0)
                             sanitized = biofile.sanitize_sequence_content(tmp_file.read())
                             tmp_file.seek(0)
@@ -284,7 +235,6 @@ def tool_exec_view(request, pk, store_output=None):
                             tmp_file.flush()
                             # send file to galaxy after verifying the
                             # allowed extensions
-                            input_fieldname = fields.get(inputfile)
                             type = biofile.detect_type(tmp_file.name)
                             nseq, length, seqaa = biofile.nb_sequences(tmp_file.name, type)
                             if type in ["fasta", "phylip"] and nseq <= 3:
@@ -302,15 +252,66 @@ def tool_exec_view(request, pk, store_output=None):
                                                            wf_category="Tool",
                                                            wf_steps=tool_obj.name)
                                 outputs = gi.tools.upload_file(path=tmp_file.name,
-                                                               file_name=input_fieldname + " pasted_sequence",
+                                                               file_name=uploaded_file.name,
                                                                history_id=wksph.history,
                                                                file_type=type)
                             else:
-                                raise ValueError(
-                                    'This file format is not allowed for field %s' % (input_fieldname))
+                                raise ValueError('File format of file %s is not allowed for field %s' % (
+                                    uploaded_file.name, fields.get(inputfile)))
+                    else:
+                        # else paste content
+                        content = request.POST.get(inputfile)
+                        galaxyfile = (request.POST.get("galaxyfile_" + inputfile) or '').strip()
+                        if galaxyfile in ('none', '--'):
+                            galaxyfile = ''
+                        if content:
+                            with tempfile.NamedTemporaryFile() as tmp_file:
+                                raw_bytes = content.encode('utf-8') if isinstance(content, str) else content
+                                tmp_file.write(raw_bytes)
+                                tmp_file.flush()
+                                tmp_file.seek(0)
+                                sanitized = biofile.sanitize_sequence_content(tmp_file.read())
+                                tmp_file.seek(0)
+                                tmp_file.truncate()
+                                tmp_file.write(sanitized)
+                                tmp_file.flush()
+                                # send file to galaxy after verifying the
+                                # allowed extensions
+                                input_fieldname = fields.get(inputfile)
+                                type = biofile.detect_type(tmp_file.name)
+                                nseq, length, seqaa = biofile.nb_sequences(tmp_file.name, type)
+                                if type in ["fasta", "phylip"] and nseq <= 3:
+                                    msg='Input Sequence file should contain more than 3 sequences for field %s' % (
+                                        fields.get(inputfile))
+                                    raise ValueError(msg)
+                                if type in ["fasta", "phylip"]:
+                                    reason = tool_obj.rejection_reason(nseq, length, nboot, seqaa)
+                                    if reason:
+                                        raise ValueError('Given data is too large to run with this tool: %s' % reason)
+                                if type in exts.get(inputfile, ""):
+                                    if wksph is None:
+                                        wksph = create_history(request,
+                                                               name="Analyse with " + tool_obj.name,
+                                                               wf_category="Tool",
+                                                               wf_steps=tool_obj.name)
+                                    outputs = gi.tools.upload_file(path=tmp_file.name,
+                                                                   file_name=input_fieldname + " pasted_sequence",
+                                                                   history_id=wksph.history,
+                                                                   file_type=type)
+                                else:
+                                    raise ValueError(
+                                        'This file format is not allowed for field %s' % (input_fieldname))
                         # Else we look at galaxy file ids
                         else:
                             if galaxyfile:
+                                if galaxyfile not in session_files:
+                                    raise ValueError('Selected session file is not available in your session.')
+                                nseq, length, seqaa = measure_managed_galaxy_dataset(
+                                    gi, request.galaxy_server, galaxyfile)
+                                if nseq > 0:
+                                    reason = tool_obj.rejection_reason(nseq, length, nboot, seqaa)
+                                    if reason:
+                                        raise ValueError('Given data is too large to run with this tool: %s' % reason)
                                 file_id = galaxyfile
                                 hid[inputfile] = file_id
                             elif inputfile == "1":
@@ -346,39 +347,18 @@ def tool_exec_view(request, pk, store_output=None):
 
             except ValueError as ve:
                 message = str(ve)
-                # A ValueError raised here (too-large data, too few
-                # sequences, disallowed format, no input given, ...) can
-                # fire after an earlier input field already created wksph
-                # (a multi-input-field tool) - without this, that history
-                # was left orphaned until the normal 14-day retention
-                # cleanup, unlike the generic except Exception branch
-                # below, which already cleans up correctly.
                 if wksph is not None:
                     delete_history(request, wksph.history)
-            except ConnectionError as ce:
-                message = str(ce)
-            except NameError as ne:
-                message = str(ne)
-            except OperationalError as oe:
-                message = str(oe)
-            except AttributeError as ae:
-                message = str(ae)
-            except TypeError as te:
-                message = str(te)
-            except Exception as e:
-                raw_message = ast.literal_eval(e)
-                reverse_dict_field = {
-                    v: k for k, v in tool_form.fields_ids_mapping.items()}
-                err_data = raw_message.get('err_data')
-
-                if err_data:
-                    for field, err_msg in err_data.items():
-                        tool_form.add_error(reverse_dict_field.get(field),
-                                            ValidationError(err_msg, code='invalid'))
-                else:
-                    message = raw_message
-
-                delete_history(request, wksph.history)
+            except (ConnectionError, OperationalError, NameError, AttributeError, TypeError) as exc:
+                logger.exception("Error executing tool %s: %s", tool_obj.pk, exc)
+                message = "Could not execute the tool right now. Please check your parameters and try again."
+                if wksph is not None:
+                    delete_history(request, wksph.history)
+            except Exception as exc:
+                logger.exception("Unexpected error executing tool %s: %s", tool_obj.pk, exc)
+                message = "An unexpected error occurred while submitting the tool."
+                if wksph is not None:
+                    delete_history(request, wksph.history)
 
     context = {"toolform": tool_form,
                "tool": tool_obj,

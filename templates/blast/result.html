@@ -300,9 +300,12 @@
                             {{ row.full_length }} {% if object.is_prot %}aa{% else %}bp{% endif %}
                         </span>
                     </div>
-                    <a href="{% url 'blast_subject_delete' row.subject.id %}" class="btn btn-outline-danger btn-sm blast-hit-del flex-shrink-0">
-                        <i class="bi bi-x-lg"></i> Remove
-                    </a>
+                    <form method="post" action="{% url 'blast_subject_delete' row.subject.id %}" class="d-inline flex-shrink-0">
+                        {% csrf_token %}
+                        <button type="submit" class="btn btn-outline-danger btn-sm blast-hit-del">
+                            <i class="bi bi-x-lg"></i> Remove
+                        </button>
+                    </form>
                 </div>
                 <textarea class="form-control blast-seq-box" rows="2" readonly>{{ row.subject.fullsequence }}</textarea>
             </div>

@@ -103,36 +103,39 @@ def launch_ncbi_blast(blastrunid, sequence, prog, db, evalue, coverage, maxseqs)
 
             blast_inputtype = BlastRun.blast_inputtype(BlastRun.NCBI, prog)
             blast_type = BlastRun.blast_type(BlastRun.NCBI, prog)
+            allowed_dbs = BlastRun.blast_dbs(BlastRun.NCBI, prog)
 
-            # We check alphabet of given sequence
-            if ((blast_inputtype == "nt" and not biofile.check_nt(b.query_seq)) or
+            if blast_type is None or db not in allowed_dbs:
+                b.status = BlastRun.ERROR
+                b.message = "Invalid or disabled NCBI BLAST program/database."
+            elif ((blast_inputtype == "nt" and not biofile.check_nt(b.query_seq)) or
                 (blast_inputtype == "aa" and not biofile.check_aa(b.query_seq))):
                 b.status = BlastRun.ERROR
                 b.message = "The given sequence has the wrong alphabet. Program %s expects %s sequence" % (
                     blast_type, blast_inputtype)
             else:
                 rh = NCBIWWW.qblast(prog, db, sequence)
-                tmp_file = tempfile.NamedTemporaryFile()
-                shutil.copyfileobj(rh, tmp_file)
-                tmp_file.flush()
+                with tempfile.NamedTemporaryFile() as tmp_file:
+                    shutil.copyfileobj(rh, tmp_file)
+                    tmp_file.flush()
 
-                query_seq_bk = b.query_seq
-                frame = 1
-                if blast_type == 'blastx' or blast_type == 'tblastx' :
-                    frame=majorityQueryFrame(tmp_file.name)
-                    b.query_seq = biofile.translate(str(b.query_seq), frame)
-                    b.save()
-    
-                result_handle = open(tmp_file.name, "r")
-                blast_records = NCBIXML.parse(result_handle)
-                ms = PseudoMSA(b.query_id, b.query_seq, query_seq_bk, frame, blast_type)
-                for blast_record in blast_records:
-                    for alignment in blast_record.alignments:
-                        for hsp in alignment.hsps:
-                            e_val = hsp.expect
-                            leng = float(hsp.align_length) / float(len(str(b.query_seq)))
-                            if e_val < evalue and leng >= coverage:
-                                ms.add_hsp(alignment.title.split(" ")[0], hsp)
+                    query_seq_bk = b.query_seq
+                    frame = 1
+                    if blast_type == 'blastx' or blast_type == 'tblastx' :
+                        frame=majorityQueryFrame(tmp_file.name)
+                        b.query_seq = biofile.translate(str(b.query_seq), frame)
+                        b.save()
+
+                    with open(tmp_file.name, "r") as result_handle:
+                        blast_records = NCBIXML.parse(result_handle)
+                        ms = PseudoMSA(b.query_id, b.query_seq, query_seq_bk, frame, blast_type)
+                        for blast_record in blast_records:
+                            for alignment in blast_record.alignments:
+                                for hsp in alignment.hsps:
+                                    e_val = hsp.expect
+                                    leng = float(hsp.align_length) / float(len(str(b.query_seq)))
+                                    if e_val < evalue and leng >= coverage:
+                                        ms.add_hsp(alignment.title.split(" ")[0], hsp)
 
                 nseq=0
                 
@@ -230,42 +233,42 @@ def launch_pasteur_blast(blastrunid, sequence, prog, db, evalue, coverage, maxse
 
             blast_type = BlastRun.blast_type(BlastRun.PASTEUR, prog)
             blast_inputtype = BlastRun.blast_inputtype(BlastRun.PASTEUR, prog)
+            allowed_dbs = BlastRun.blast_dbs(BlastRun.PASTEUR, prog)
             
             # We check alphabet of given sequence
-            if ((blast_inputtype == "nt" and not biofile.check_nt(b.query_seq)) or
+            if blast_type is None or db not in allowed_dbs:
+                b.status = BlastRun.ERROR
+                b.message = "Invalid or disabled Pasteur BLAST program/database."
+            elif ((blast_inputtype == "nt" and not biofile.check_nt(b.query_seq)) or
                 (blast_inputtype == "aa" and not biofile.check_aa(b.query_seq))):
                 b.status = BlastRun.ERROR
                 b.message = "The given sequence has the wrong alphabet. Program %s expects %s sequence" % (
                     blast_type, blast_inputtype)
-            elif blast_type is not None:
+            else:
                 # mode='w': sequence is a plain str (the pasted/uploaded
                 # FASTA text) - NamedTemporaryFile() defaults to binary
                 # mode, which raises "a bytes-like object is required, not
-                # 'str'" here. Same Python 2->3 bug class as CLAUDE.md's
-                # "Code paths only a real Galaxy run exercises" section.
-                tmp_file = tempfile.NamedTemporaryFile(mode='w')
-                tmp_file.write(sequence)
-                tmp_file.flush()
-                if biofile.is_fasta_one_seq(tmp_file.name):
-                    ## Upload input query file to galaxy
-                    outputs = galaxycon.tools.upload_file(path=tmp_file.name,file_name="blastinput.fasta",history_id=history.get("id"),file_type="fasta")
-                    file_id = outputs.get('outputs')[0].get('id')
-                    ## Configuring job
-                    tool_inputs=inputs()
-                    tool_inputs.set_dataset_param("query",file_id)
-                    tool_inputs.set_param("db_opts|database", db)
-                    tool_inputs.set_param("blast_type", blast_type)
-                    tool_inputs.set_param("evalue_cutoff", evalue)
-                    tool_inputs.set_param("output|out_format", "5")
-                    ## Running blast job
-                    outputs=galaxycon.tools.run_tool(history_id=history.get("id"),tool_id=prog,tool_inputs=tool_inputs)
-                    b.history_fileid = outputs.get("outputs")[0].get("id")
-                else:
-                    b.status=BlastRun.ERROR
-                    b.message="Bad input FASTA file format"
-            else:
-                b.status=BlastRun.ERROR
-                b.message="Wrong blast program %s" % (prog)
+                # 'str'" here.
+                with tempfile.NamedTemporaryFile(mode='w') as tmp_file:
+                    tmp_file.write(sequence)
+                    tmp_file.flush()
+                    if biofile.is_fasta_one_seq(tmp_file.name):
+                        ## Upload input query file to galaxy
+                        outputs = galaxycon.tools.upload_file(path=tmp_file.name,file_name="blastinput.fasta",history_id=history.get("id"),file_type="fasta")
+                        file_id = outputs.get('outputs')[0].get('id')
+                        ## Configuring job
+                        tool_inputs=inputs()
+                        tool_inputs.set_dataset_param("query",file_id)
+                        tool_inputs.set_param("db_opts|database", db)
+                        tool_inputs.set_param("blast_type", blast_type)
+                        tool_inputs.set_param("evalue_cutoff", evalue)
+                        tool_inputs.set_param("output|out_format", "5")
+                        ## Running blast job
+                        outputs=galaxycon.tools.run_tool(history_id=history.get("id"),tool_id=prog,tool_inputs=tool_inputs)
+                        b.history_fileid = outputs.get("outputs")[0].get("id")
+                    else:
+                        b.status=BlastRun.ERROR
+                        b.message="Bad input FASTA file format"
             b.save()
         else:
             b.status = BlastRun.ERROR
@@ -420,25 +423,25 @@ def checkblastruns():
                 b.status=BlastRun.FINISHED
                 blast_type = BlastRun.blast_type(BlastRun.PASTEUR, b.blastprog)
                 ## Download the result file from galaxy first...
-                tmp_file = tempfile.NamedTemporaryFile()
-                galaxycon.datasets.download_dataset(b.history_fileid,tmp_file.name,False)
-                query_seq_bk = b.query_seq
-                frame = 1
-                if blast_type == 'blastx' or blast_type == 'tblastx' :
-                    frame=majorityQueryFrame(tmp_file.name)
-                    b.query_seq = biofile.translate(str(b.query_seq), frame)
-                    b.save()
+                with tempfile.NamedTemporaryFile() as tmp_file:
+                    galaxycon.datasets.download_dataset(b.history_fileid,tmp_file.name,False)
+                    query_seq_bk = b.query_seq
+                    frame = 1
+                    if blast_type == 'blastx' or blast_type == 'tblastx' :
+                        frame=majorityQueryFrame(tmp_file.name)
+                        b.query_seq = biofile.translate(str(b.query_seq), frame)
+                        b.save()
 
-                result_handle = open(tmp_file.name, "r")
-                blast_records = NCBIXML.parse(result_handle)
-                ms = PseudoMSA(b.query_id, b.query_seq, query_seq_bk, frame, blast_type)
-                for blast_record in blast_records:
-                    for alignment in blast_record.alignments:
-                        for hsp in alignment.hsps:
-                            e_val = hsp.expect
-                            leng = float(hsp.align_length) / float(len(b.query_seq))
-                            if e_val < b.evalue and leng >= b.coverage:
-                                ms.add_hsp(biofile.newick_clean(alignment.title), hsp)
+                    with open(tmp_file.name, "r") as result_handle:
+                        blast_records = NCBIXML.parse(result_handle)
+                        ms = PseudoMSA(b.query_id, b.query_seq, query_seq_bk, frame, blast_type)
+                        for blast_record in blast_records:
+                            for alignment in blast_record.alignments:
+                                for hsp in alignment.hsps:
+                                    e_val = hsp.expect
+                                    leng = float(hsp.align_length) / float(len(b.query_seq))
+                                    if e_val < b.evalue and leng >= b.coverage:
+                                        ms.add_hsp(biofile.newick_clean(alignment.title), hsp)
 
                 if blast_type == 'blastx' or blast_type == 'tblastx' :
                     ms.crop_alignment(b.maxseqs)
@@ -512,15 +515,15 @@ def majorityQueryFrame(blastfile):
     is the most frequent in all HSP
     """
     frames = dict()
-    result_handle = open(blastfile, "r")
-    blast_records = NCBIXML.parse(result_handle)
-    for blast_record in blast_records:
-        for alignment in blast_record.alignments:
-            for hsp in alignment.hsps:
-                if hsp.frame[0] in frames:
-                    frames[hsp.frame[0]]+=1
-                else:
-                    frames[hsp.frame[0]]=1
+    with open(blastfile, "r") as result_handle:
+        blast_records = NCBIXML.parse(result_handle)
+        for blast_record in blast_records:
+            for alignment in blast_record.alignments:
+                for hsp in alignment.hsps:
+                    if hsp.frame[0] in frames:
+                        frames[hsp.frame[0]]+=1
+                    else:
+                        frames[hsp.frame[0]]=1
 
     max_frame = None
     nb_frames = 0

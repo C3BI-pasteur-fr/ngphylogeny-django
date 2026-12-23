@@ -10,11 +10,15 @@ import hashlib
 import time
 
 from django.conf import settings
-from django.core.cache import cache
+from django.core.cache import cache, caches
 
 from utils.ip import get_client_ip
 
 RATE_LIMIT_CACHE_PREFIX = 'rl:'
+
+
+def _rl_cache():
+    return caches['security'] if 'security' in settings.CACHES else cache
 
 
 def client_ip(request):
@@ -36,12 +40,13 @@ def _cache_key(scope, key, bucket):
 
 
 def _increment_counter(ck, timeout):
-    if cache.add(ck, 1, timeout):
+    c = _rl_cache()
+    if c.add(ck, 1, timeout):
         return 1
     try:
-        return cache.incr(ck)
+        return c.incr(ck)
     except ValueError:
-        cache.set(ck, 1, timeout)
+        c.set(ck, 1, timeout)
         return 1
 
 
@@ -54,7 +59,7 @@ def check_rate_limit(scope, key, limit, window_seconds, increment=True):
         return True, 0, 0
     bucket, retry_after = _bucket(window_seconds)
     ck = _cache_key(scope, key, bucket)
-    count = int(cache.get(ck) or 0)
+    count = int(_rl_cache().get(ck) or 0)
     if count >= limit:
         return False, count, retry_after
     if increment:
@@ -72,7 +77,7 @@ def record_rate_limit_hit(scope, key, window_seconds):
 
 def reset_rate_limit(scope, key, window_seconds):
     bucket, _ = _bucket(window_seconds)
-    cache.delete(_cache_key(scope, key, bucket))
+    _rl_cache().delete(_cache_key(scope, key, bucket))
 
 
 # --- Login brute-force protection -------------------------------------------

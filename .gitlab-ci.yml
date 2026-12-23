@@ -142,7 +142,7 @@ build:
     - yum install gettext -y
     - kubectl delete secret registry-gitlab -n $NAMESPACE --ignore-not-found=true || true
     - kubectl create secret docker-registry -n ${NAMESPACE} registry-gitlab --docker-server=registry-gitlab.pasteur.fr --docker-username=${DEPLOY_USER} --docker-password=${DEPLOY_TOKEN} --docker-email=kubernetes@pasteur.fr --dry-run -o yaml | kubectl apply -n ${NAMESPACE} -f -
-    - envsubst < manifest_datastores.yaml | kubectl apply -n ${NAMESPACE} -f -
+    - envsubst '${POSTGRES_PASSWORD} ${REDIS_PASSWORD} ${NAMESPACE}' < manifest_datastores.yaml | kubectl apply -n ${NAMESPACE} -f -
     - kubectl wait --for=condition=available --timeout=600s deployment/postgres -n ${NAMESPACE}
     - kubectl wait --for=condition=available --timeout=600s deployment/redis -n ${NAMESPACE}
     # Jobs are immutable once created - delete the previous run's before
@@ -275,6 +275,8 @@ build:
 #     `python -c "import secrets; print(secrets.token_urlsafe(48))"`),
 #     ADMIN_PASSWORD, GALAXY_KEY (a dedicated, unprivileged Pasteur Galaxy
 #     service-account API key — never use a Galaxy admin API key),
+#     REDIS_PASSWORD (optional, strongly recommended masked/protected secret
+#     enabling Redis --requirepass auth in manifest_datastores.yaml),
 #     EMAIL_HOST_PASSWORD (leave unset/empty if email isn't needed yet -
 #     sending just no-ops, same as every other deployment in this repo).
 # See CLAUDE.md's "Kubernetes deployment" section for more detail.

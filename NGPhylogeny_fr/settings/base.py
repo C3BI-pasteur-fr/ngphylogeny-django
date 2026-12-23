@@ -11,6 +11,7 @@ https://docs.djangoproject.com/en/1.11/ref/settings/
 """
 
 import os
+from urllib.parse import quote as _url_quote, urlsplit as _urlsplit, urlunsplit as _urlunsplit
 
 # Build paths inside the project like this: os.path.join(BASE_DIR, ...)
 BASE_DIR = os.path.dirname(os.path.dirname(
@@ -31,16 +32,22 @@ LOGIN_REDIRECT_URL = '/'
 
 # SECURITY WARNING: keep the secret key used in production secret!
 # The fallback is only for local dev/CI - it's public (this file is on
-# GitHub), so any real deployment must set NGPHYLO_SECRET_KEY instead.
-SECRET_KEY = os.environ.get(
-    'NGPHYLO_SECRET_KEY',
-    '_m(y$t1ukdw&!z-e_)ig5h!=*#y*3db3vh81il_i=n*y24ih9k')
+# GitHub), so prod.py refuses to start unless NGPHYLO_SECRET_KEY is set
+# to a strong value.
+_DEV_INSECURE_SECRET_KEY = '_m(y$t1ukdw&!z-e_)ig5h!=*#y*3db3vh81il_i=n*y24ih9k'
+SECRET_KEY = os.environ.get('NGPHYLO_SECRET_KEY') or _DEV_INSECURE_SECRET_KEY
 
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = False
 
 ALLOWED_HOSTS = ["*", ]
 INTERNAL_IPS = ["127.0.0.1", ]
+
+# Number of trusted reverse-proxy hops appending to X-Forwarded-For (1 behind
+# a single NGINX/HAProxy Ingress; set to 0 when exposed directly without a
+# proxy). Used by utils.ip.get_client_ip() to prevent X-Forwarded-For spoofing.
+NGPHYLO_TRUSTED_PROXY_COUNT = int(
+    os.environ.get('NGPHYLO_TRUSTED_PROXY_COUNT') or '1')
 
 # Trust a reverse proxy's X-Forwarded-Proto header to know a request was
 # actually HTTPS (Django can't tell otherwise - it only sees the plain HTTP
@@ -83,8 +90,33 @@ NGPHYLO_MAX_UPLOAD_MB = 50
 # Room for the rest of the form around a file of exactly that size.
 UPLOAD_FORM_OVERHEAD_MB = 1
 
+# Stream-level upload size enforcement for Transfer-Encoding: chunked uploads
+# that omit Content-Length (see NGPhylogeny_fr/uploadhandlers.py).
+FILE_UPLOAD_HANDLERS = [
+    'NGPhylogeny_fr.uploadhandlers.MaxSizeUploadHandler',
+    'django.core.files.uploadhandler.MemoryFileUploadHandler',
+    'django.core.files.uploadhandler.TemporaryFileUploadHandler',
+]
+
+# Baseline Content-Security-Policy applied by SecurityHeadersMiddleware to
+# responses that do not already set their own stricter policy (e.g. display_raw).
+NGPHYLO_CSP_POLICY = os.environ.get(
+    'NGPHYLO_CSP_POLICY',
+    "default-src 'self'; "
+    "script-src 'self' 'unsafe-inline'; "
+    "style-src 'self' 'unsafe-inline'; "
+    "img-src 'self' data: blob:; "
+    "font-src 'self' data:; "
+    "connect-src 'self'; "
+    "object-src 'none'; "
+    "base-uri 'self'; "
+    "frame-ancestors 'none'; "
+    "form-action 'self'",
+)
+
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
+    'NGPhylogeny_fr.middleware.SecurityHeadersMiddleware',
     # Serves STATIC_ROOT directly from the app process - needed because
     # runserver only auto-serves static files when DEBUG=True, and this
     # deployment has no separate nginx/CDN in front of it under prod
@@ -205,6 +237,18 @@ LOGGING = {
     },
 }
 
+def _build_redis_url(raw_url, password='', db_override=None):
+    parts = _urlsplit(raw_url)
+    netloc = parts.netloc
+    if password and '@' not in netloc:
+        netloc = ':%s@%s' % (_url_quote(password, safe=''), netloc)
+    path = '/%d' % db_override if db_override is not None else parts.path
+    return _urlunsplit((parts.scheme, netloc, path, parts.query, parts.fragment))
+
+
+_RAW_REDIS_URL = os.environ.get('NGPHYLO_REDIS_URL', '')
+_REDIS_PASSWORD = os.environ.get('NGPHYLO_REDIS_PASSWORD', '')
+
 CACHES = {
     'default': {
         'BACKEND': 'django.core.cache.backends.db.DatabaseCache',
@@ -217,6 +261,16 @@ CACHES = {
         'OPTIONS': {'MAX_ENTRIES': 10000},
     }
 }
+# Isolate security-critical cache keys (rate limits, consumed PoW tokens)
+# in Redis DB 1 whenever Redis is configured so public lookup caches
+# (seqfetch, Galaxy metadata) in DatabaseCache cannot trigger culling of
+# active rate-limit counters or single-use PoW replay markers.
+if _RAW_REDIS_URL:
+    CACHES['security'] = {
+        'BACKEND': 'django.core.cache.backends.redis.RedisCache',
+        'LOCATION': _build_redis_url(
+            _RAW_REDIS_URL, password=_REDIS_PASSWORD, db_override=1),
+    }
 
 # Shared by local.py and prod.py so both actually get a working
 # DATABASES setting - it used to live only in local.py, which meant
@@ -440,7 +494,10 @@ except FileNotFoundError:
 # in NGPhylogeny_fr/celery.py.
 from celery.schedules import crontab
 
-CELERY_BROKER_URL = os.environ.get('NGPHYLO_REDIS_URL', 'redis://localhost:6379/0')
+CELERY_BROKER_URL = _build_redis_url(
+    _RAW_REDIS_URL or 'redis://localhost:6379/0',
+    password=_REDIS_PASSWORD,
+)
 CELERY_ACCEPT_CONTENT = ['json']
 CELERY_TASK_SERIALIZER = 'json'
 CELERY_RESULT_SERIALIZER = 'json'

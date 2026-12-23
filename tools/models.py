@@ -1,5 +1,6 @@
 import ast
 import logging
+from urllib.parse import quote as url_quote
 import requests
 import bibtexparser
 from bibtexparser import middlewares as bibtex_middlewares
@@ -7,6 +8,7 @@ from bibtexparser import middlewares as bibtex_middlewares
 from django.core.exceptions import ValidationError
 from django.db import models
 from django.utils.functional import cached_property
+from django.utils.html import format_html
 from django.utils.translation import gettext as _
 
 from data.models import ExampleFile
@@ -523,20 +525,22 @@ class Citation(models.Model):
             title = self._strip_scp_tags(self._entry_field(entry, 'title'))
             year = self._entry_field(entry, 'year')
             authors = self._strip_scp_tags(self._entry_field(entry, 'author'))
-            doi = self._entry_field(entry, 'doi')
+            doi = self._entry_field(entry, 'doi').strip()
             volume = self._entry_field(entry, 'volume')
             pages = self._entry_field(entry, 'pages')
-            html="""
-            <a target="_blank" href="https://doi.org/%s">
-            <div class="pub-date">%s</div>
-            <div class="pub-content clear">
-              <span class="pub-author-list">%s.</span>
-              <span class="pub-title">%s.</span>
-              <span class="pub-journal-name">%s, %s:%s </span>
-            </div>
-            </a>
-            """ % (doi, year, authors, title, journal, volume, pages)
-            f.append(html)                
+            doi_url = "https://doi.org/%s" % url_quote(doi, safe='/.-_:')
+            html = format_html(
+                '\n            <a target="_blank" rel="noopener noreferrer" href="{}">\n'
+                '            <div class="pub-date">{}</div>\n'
+                '            <div class="pub-content clear">\n'
+                '              <span class="pub-author-list">{}.</span>\n'
+                '              <span class="pub-title">{}.</span>\n'
+                '              <span class="pub-journal-name">{}, {}:{} </span>\n'
+                '            </div>\n'
+                '            </a>\n            ',
+                doi_url, year, authors, title, journal, volume, pages,
+            )
+            f.append(str(html))
         return f
 
     def txt(self):

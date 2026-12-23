@@ -127,6 +127,17 @@ spec:
     app: postgres
     tier: db
 ---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: redis-credentials
+type: Opaque
+stringData:
+  # Optional masked/protected GitLab CI/CD variable REDIS_PASSWORD.
+  # When non-empty, Redis enforces --requirepass and NGPhylogeny
+  # authenticates automatically via NGPHYLO_REDIS_PASSWORD.
+  password: "${REDIS_PASSWORD}"
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -144,9 +155,29 @@ spec:
         app: redis
         tier: cache
     spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 999
+        fsGroup: 999
       containers:
         - name: redis
           image: redis:7
+          command:
+            - sh
+            - -c
+            - 'if [ -n "$REDIS_AUTH_PASSWORD" ]; then exec redis-server --requirepass "$REDIS_AUTH_PASSWORD"; else exec redis-server; fi'
+          env:
+            - name: REDIS_AUTH_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: redis-credentials
+                  key: password
+                  optional: true
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
           ports:
             - containerPort: 6379
               name: redis
@@ -157,20 +188,16 @@ spec:
               memory: "256Mi"
           readinessProbe:
             exec:
-              command: ["redis-cli", "ping"]
+              command: ["sh", "-c", 'REDISCLI_AUTH="$REDIS_AUTH_PASSWORD" redis-cli ping']
             initialDelaySeconds: 5
             periodSeconds: 5
           livenessProbe:
             exec:
-              command: ["redis-cli", "ping"]
+              command: ["sh", "-c", 'REDISCLI_AUTH="$REDIS_AUTH_PASSWORD" redis-cli ping']
             initialDelaySeconds: 15
             periodSeconds: 10
       # No PersistentVolumeClaim: this is only ever used as the Celery
-      # broker (see NGPHYLO_REDIS_URL), not for anything that needs to
-      # survive a restart - losing queued/in-flight task state on a pod
-      # restart is the same behavior a docker-compose redeploy already
-      # has today (see docker-compose.yml, which also runs redis with no
-      # volume).
+      # broker and security rate-limit/PoW cache (see NGPHYLO_REDIS_URL).
 ---
 apiVersion: v1
 kind: Service
@@ -184,3 +211,43 @@ spec:
   selector:
     app: redis
     tier: cache
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: postgres-allow-app
+spec:
+  podSelector:
+    matchLabels:
+      app: postgres
+      tier: db
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: ${NAMESPACE}
+      ports:
+        - protocol: TCP
+          port: 5432
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: redis-allow-app
+spec:
+  podSelector:
+    matchLabels:
+      app: redis
+      tier: cache
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: ${NAMESPACE}
+      ports:
+        - protocol: TCP
+          port: 6379

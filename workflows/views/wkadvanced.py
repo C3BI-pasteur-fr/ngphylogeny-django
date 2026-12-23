@@ -8,7 +8,9 @@ from django.urls import reverse_lazy
 from django.http import HttpResponseRedirect
 
 import tempfile
+import uuid
 
+from data.views import measure_managed_galaxy_dataset
 from galaxy.decorator import connection_galaxy
 from tools.models import Tool
 from tools.models import ToolFieldWhiteList
@@ -215,7 +217,8 @@ class WorkflowAdvancedFormView(SingleObjectMixin,
         # raises UnicodeDecodeError uncaught for any non-UTF-8 upload
         # (e.g. a real UTF-16 fasta file saved from Windows Notepad/
         # Excel - 0xFF as the very first byte is a UTF-16LE BOM).
-        nseq, length, seqaa = biofile.valid_fasta(open(tmp_file.name, 'rb'))
+        with open(tmp_file.name, 'rb') as fh:
+            nseq, length, seqaa = biofile.valid_fasta(fh)
         if nseq < 4 :
             raise WorkflowInputFileFormatError(
                 "Input data is malformed or contain less than 4 sequences"
@@ -278,15 +281,15 @@ class WorkflowAdvancedFormView(SingleObjectMixin,
                 if request.FILES:
                     uploaded_file = request.FILES.get(inputfile, '')
                 if uploaded_file:
-                    tmp_file = tempfile.NamedTemporaryFile()
-                    for chunk in uploaded_file.chunks():
-                        tmp_file.write(chunk)
-                    tmp_file.flush()
-                    # send file to galaxy
-                    outputs = gi.tools.upload_file(
-                        path=tmp_file.name,
-                        file_name=uploaded_file.name.encode('ascii','ignore').decode('ascii'),
-                        history_id=wksph.history)
+                    with tempfile.NamedTemporaryFile() as tmp_file:
+                        for chunk in uploaded_file.chunks():
+                            tmp_file.write(chunk)
+                        tmp_file.flush()
+                        # send file to galaxy
+                        outputs = gi.tools.upload_file(
+                            path=tmp_file.name,
+                            file_name=uploaded_file.name.encode('ascii', 'ignore').decode('ascii'),
+                            history_id=wksph.history)
                     file_id = outputs.get('outputs')[0].get('id')
                     tool_inputs.set_dataset_param(
                         fields.get(inputfile), file_id)
@@ -294,16 +297,18 @@ class WorkflowAdvancedFormView(SingleObjectMixin,
                     # else paste content
                     content = tool_form.cleaned_data.get(inputfile)
                     if content:
-                        tmp_file = tempfile.NamedTemporaryFile()
-                        tmp_file.write(content)
-                        tmp_file.flush()
-                        # send file to galaxy
-                        input_fieldname = tool_form.fields_ids_mapping.get(
-                            inputfile)
-                        outputs = gi.tools.upload_file(
-                            path=tmp_file.name,
-                            file_name=input_fieldname + " pasted_sequence",
-                            history_id=wksph.history)
+                        with tempfile.NamedTemporaryFile() as tmp_file:
+                            if isinstance(content, str):
+                                content = content.encode('utf-8')
+                            tmp_file.write(content)
+                            tmp_file.flush()
+                            # send file to galaxy
+                            input_fieldname = tool_form.fields_ids_mapping.get(
+                                inputfile)
+                            outputs = gi.tools.upload_file(
+                                path=tmp_file.name,
+                                file_name=input_fieldname + " pasted_sequence",
+                                history_id=wksph.history)
                         file_id = outputs.get('outputs')[0].get('id')
                         tool_inputs.set_dataset_param(fields.get(inputfile),
                                                       file_id)
@@ -370,8 +375,8 @@ class WorkflowAdvancedFormView(SingleObjectMixin,
         # Handle workflow main input file
         # before creating the workspace etc.
         uploaded_file = request.FILES.get("file") or request.POST.get("file")
-        blastrun = request.POST.get("blastrun")
-        galaxy_file = request.POST.get("galaxyfile")
+        blastrun = (request.POST.get("blastrun") or "--").strip()
+        galaxy_file = (request.POST.get("galaxyfile") or "--").strip()
         # Then we check input file format
         nseq=0
         length=0
@@ -379,7 +384,19 @@ class WorkflowAdvancedFormView(SingleObjectMixin,
         if galaxy_file == "--":
             # We check that a file has been given
             if blastrun != "--":
-                b = BlastRun.objects.get(pk=blastrun)
+                b = None
+                try:
+                    uuid.UUID(blastrun)
+                    b = BlastRun.objects.filter(
+                        pk=blastrun, deleted=False, status=BlastRun.FINISHED
+                    ).first()
+                except (ValueError, TypeError):
+                    b = None
+                if b is None:
+                    context = self.get_context_data(object=self.object)
+                    context['fileerror'] = "Selected BLAST run is not available."
+                    self.discard_copy(wf, workflow, gi)
+                    return render(request, self.template_name, context)
                 uploaded_file = b.to_fasta()
                 upload_filename= "Blast_%s_%s" % (b.query_id,str(blastrun))
             elif not uploaded_file:
@@ -398,6 +415,20 @@ class WorkflowAdvancedFormView(SingleObjectMixin,
                     upload_filename,
                 )
             except WorkflowInputFileFormatError as e:
+                context = self.get_context_data(object=self.object)
+                context['fileerror'] = str(e)
+                self.discard_copy(wf, workflow, gi)
+                return render(request, self.template_name, context)
+        else:
+            if galaxy_file not in (request.session.get('files') or {}):
+                context = self.get_context_data(object=self.object)
+                context['fileerror'] = "Selected session file is not available in your session."
+                self.discard_copy(wf, workflow, gi)
+                return render(request, self.template_name, context)
+            try:
+                nseq, length, seqaa = measure_managed_galaxy_dataset(
+                    gi, request.galaxy_server, galaxy_file)
+            except Exception as e:
                 context = self.get_context_data(object=self.object)
                 context['fileerror'] = str(e)
                 self.discard_copy(wf, workflow, gi)

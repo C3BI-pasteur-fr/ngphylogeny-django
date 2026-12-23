@@ -9,6 +9,13 @@
       be undone.
     </p>
     <form method="post">{% csrf_token %}
+      {% if password_error %}
+      <div class="alert alert-danger">{{ password_error }}</div>
+      {% endif %}
+      <div class="mb-3" style="max-width: 360px;">
+        <label for="id_delete_password" class="form-label">Confirm your password</label>
+        <input id="id_delete_password" type="password" name="password" class="form-control" autocomplete="current-password">
+      </div>
       <div>
         <input type="submit" name="yes" class="btn btn-danger" value="Yes, delete my account"/>
         <input type="submit" name="no" class="btn btn-outline-info" value="No, take me back"/>

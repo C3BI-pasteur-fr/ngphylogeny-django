@@ -86,3 +86,82 @@ class UploadSizeLimitTest(TestCase):
                 ('workflows/workflows_maker_form.html', {})):
             html = render_to_string(template, context, request=request)
             self.assertIn('total > 50 * 1024 * 1024', html, template)
+
+
+class StreamingUploadAndSecurityHeadersTest(TestCase):
+    """
+    Security regression tests for F-05, F-08, F-11:
+    - MaxSizeUploadHandler raises UploadTooLargeError for streamed bodies past the cap
+    - UploadSizeLimitMiddleware.process_exception converts UploadTooLargeError to 413
+    - SecurityHeadersMiddleware attaches baseline CSP without clobbering stricter CSP
+    - settings/prod.py fails closed on missing/weak/dev SECRET_KEY and restricts ALLOWED_HOSTS
+    """
+
+    @override_settings(NGPHYLO_MAX_UPLOAD_MB=0, UPLOAD_FORM_OVERHEAD_MB=0)
+    def test_max_size_upload_handler_raises_when_chunks_exceed_cap(self):
+        from NGPhylogeny_fr.uploadhandlers import MaxSizeUploadHandler, UploadTooLargeError
+        handler = MaxSizeUploadHandler()
+        with self.assertRaises(UploadTooLargeError):
+            handler.receive_data_chunk(b'x', 0)
+
+    def test_upload_size_middleware_converts_upload_too_large_error_to_413(self):
+        from NGPhylogeny_fr.middleware import UploadSizeLimitMiddleware
+        from NGPhylogeny_fr.uploadhandlers import UploadTooLargeError
+        mw = UploadSizeLimitMiddleware(lambda req: None)
+        req = RequestFactory().post('/')
+        resp = mw.process_exception(req, UploadTooLargeError('too big'))
+        self.assertEqual(resp.status_code, 413)
+
+    def test_security_headers_middleware_sets_csp_without_overwriting_stricter_policy(self):
+        from django.http import HttpResponse
+        from NGPhylogeny_fr.middleware import SecurityHeadersMiddleware
+
+        req = RequestFactory().get('/')
+        mw_default = SecurityHeadersMiddleware(lambda r: HttpResponse('ok'))
+        resp = mw_default(req)
+        self.assertIn('Content-Security-Policy', resp)
+        self.assertIn("object-src 'none'", resp['Content-Security-Policy'])
+
+        def stricter_view(r):
+            res = HttpResponse('raw')
+            res['Content-Security-Policy'] = "default-src 'none'; sandbox"
+            return res
+
+        mw_strict = SecurityHeadersMiddleware(stricter_view)
+        resp_strict = mw_strict(req)
+        self.assertEqual(
+            resp_strict['Content-Security-Policy'],
+            "default-src 'none'; sandbox")
+
+    def test_prod_settings_fail_closed_and_restrict_allowed_hosts(self):
+        import importlib
+        import os
+        import sys
+        from django.core.exceptions import ImproperlyConfigured
+
+        prod_mod = 'NGPhylogeny_fr.settings.prod'
+        prev = sys.modules.pop(prod_mod, None)
+        try:
+            with patch.dict(os.environ, {'NGPHYLO_SECRET_KEY': ''}, clear=False):
+                with self.assertRaises(ImproperlyConfigured):
+                    importlib.import_module(prod_mod)
+
+            sys.modules.pop(prod_mod, None)
+            strong_key = 's' * 48
+            env = {
+                'NGPHYLO_SECRET_KEY': strong_key,
+                'NGPHYLO_HTTPS_HOST': 'ngphylogeny.fr',
+                'NGPHYLO_ALLOWED_HOSTS': '',
+                'NGPHYLO_POD_IP': '10.0.0.42',
+            }
+            with patch.dict(os.environ, env, clear=False):
+                mod = importlib.import_module(prod_mod)
+            self.assertEqual(mod.SECRET_KEY, strong_key)
+            self.assertNotIn('*', mod.ALLOWED_HOSTS)
+            self.assertIn('ngphylogeny.fr', mod.ALLOWED_HOSTS)
+            self.assertIn('10.0.0.42', mod.ALLOWED_HOSTS)
+            self.assertGreater(mod.SECURE_HSTS_SECONDS, 0)
+        finally:
+            sys.modules.pop(prod_mod, None)
+            if prev is not None:
+                sys.modules[prod_mod] = prev

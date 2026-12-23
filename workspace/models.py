@@ -34,7 +34,7 @@ class WorkspaceHistory(models.Model):
     email = models.CharField(max_length=100)
     monitored = models.BooleanField(default=False)
     finished = models.BooleanField(default=False)
-    source_ip=models.CharField(max_length=20, default="")
+    source_ip = models.CharField(max_length=45, default="")
     # Where the workflow comes from : Oneclick, Advanced or ALaCarte
     # OneClick|ALaCarte|SingleTool
     workflow_category = models.CharField(max_length=100, default="")

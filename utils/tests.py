@@ -238,3 +238,82 @@ class BiofileAlphabetAndRegexTest(TestCase):
         self.assertNotIn('bl_ord_id', cleaned.lower())
         self.assertIn('seq1', cleaned)
         self.assertIn('Homo_sapiens', cleaned)
+
+
+class ClientIpParsingTest(TestCase):
+    """
+    Security regression tests for F-03: get_client_ip() must pick the
+    right-hand proxy hop (not the spoofable leftmost X-Forwarded-For value),
+    validate with ipaddress.ip_address(), and support IPv6 addresses.
+    """
+
+    def setUp(self):
+        self.rf = RequestFactory()
+
+    @override_settings(NGPHYLO_TRUSTED_PROXY_COUNT=1)
+    def test_spoofed_leftmost_xff_is_ignored_in_favor_of_rightmost_hop(self):
+        from utils.ip import get_client_ip
+        req = self.rf.get(
+            '/',
+            HTTP_X_FORWARDED_FOR='1.2.3.4, 203.0.113.55',
+            REMOTE_ADDR='10.0.0.1',
+        )
+        self.assertEqual(get_client_ip(req), '203.0.113.55')
+
+    @override_settings(NGPHYLO_TRUSTED_PROXY_COUNT=2)
+    def test_two_trusted_proxies_selects_second_from_right(self):
+        from utils.ip import get_client_ip
+        req = self.rf.get(
+            '/',
+            HTTP_X_FORWARDED_FOR='1.1.1.1, 198.51.100.7, 10.20.30.40',
+            REMOTE_ADDR='10.0.0.1',
+        )
+        self.assertEqual(get_client_ip(req), '198.51.100.7')
+
+    @override_settings(NGPHYLO_TRUSTED_PROXY_COUNT=0)
+    def test_zero_trusted_proxies_ignores_xff_entirely(self):
+        from utils.ip import get_client_ip
+        req = self.rf.get(
+            '/',
+            HTTP_X_FORWARDED_FOR='203.0.113.55',
+            REMOTE_ADDR='198.51.100.9',
+        )
+        self.assertEqual(get_client_ip(req), '198.51.100.9')
+
+    @override_settings(NGPHYLO_TRUSTED_PROXY_COUNT=1)
+    def test_malformed_xff_falls_back_to_remote_addr(self):
+        from utils.ip import get_client_ip
+        req = self.rf.get(
+            '/',
+            HTTP_X_FORWARDED_FOR='not-an-ip-at-all',
+            REMOTE_ADDR='198.51.100.12',
+        )
+        self.assertEqual(get_client_ip(req), '198.51.100.12')
+
+    @override_settings(NGPHYLO_TRUSTED_PROXY_COUNT=1)
+    def test_ipv6_address_is_normalized_and_preserved(self):
+        from utils.ip import get_client_ip
+        req = self.rf.get(
+            '/',
+            HTTP_X_FORWARDED_FOR='2001:0db8:0000:0000:0000:0000:0000:0001',
+            REMOTE_ADDR='10.0.0.1',
+        )
+        self.assertEqual(get_client_ip(req), '2001:db8::1')
+
+
+class BuildRedisUrlTest(TestCase):
+    """
+    Security regression test for F-08/F-10: _build_redis_url() injects
+    REDIS_PASSWORD safely and supports isolated cache DB indices.
+    """
+
+    def test_injects_password_and_switches_db(self):
+        from NGPhylogeny_fr.settings.base import _build_redis_url
+        self.assertEqual(
+            _build_redis_url('redis://redis:6379/0', password='s3cr@t/pw', db=1),
+            'redis://:s3cr%40t%2Fpw@redis:6379/1',
+        )
+        self.assertEqual(
+            _build_redis_url('redis://redis:6379/0', password='', db=1),
+            'redis://redis:6379/1',
+        )

@@ -249,13 +249,23 @@ class AccountDeleteView(LoginRequiredMixin, View):
             return redirect('account')
 
         user = request.user
-        for h in WorkspaceHistory.objects.filter(user=user, deleted=False):
-            if h.workflow is not None:
-                deletegalaxyworkflow.delay(h.workflow.id_galaxy)
-                h.workflow.deleted = True
-                h.workflow.save()
-            deletegalaxyhistory.delay(h.history)
-            h.deleted = True
+        password = request.POST.get('password', '')
+        if not password or not user.check_password(password):
+            return render(request, self.template_name, {
+                'password_error': 'Please enter your current password to confirm account deletion.',
+            })
+
+        # Detach every WorkspaceHistory row owned by this user (including
+        # already soft-deleted rows) before deleting auth.User so on_delete=CASCADE
+        # never hard-deletes historical usage rows.
+        for h in WorkspaceHistory.objects.filter(user=user):
+            if not h.deleted:
+                if h.workflow is not None:
+                    deletegalaxyworkflow.delay(h.workflow.id_galaxy)
+                    h.workflow.deleted = True
+                    h.workflow.save()
+                deletegalaxyhistory.delay(h.history)
+                h.deleted = True
             h.user = None
             h.save()
 

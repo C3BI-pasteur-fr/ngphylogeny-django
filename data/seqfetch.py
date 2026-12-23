@@ -1,5 +1,6 @@
 import json
 import re
+import time
 import requests
 
 from django.core.cache import cache
@@ -14,20 +15,37 @@ UNIPROT_RE = re.compile(
 )
 ORTHODB_GROUP_RE = re.compile(r'^\d+at\d+$')
 
-REQUEST_TIMEOUT = 12
+REQUEST_TIMEOUT = 8
+FETCH_DEADLINE_SECONDS = 12
+MAX_RESPONSE_BYTES = 5 * 1024 * 1024
 CACHE_TTL = 60 * 60  # 1 hour
-MAX_ACCESSIONS = 40
+MAX_ACCESSIONS = 20
 MAX_ORTHODB_SEQS = 150
 USER_AGENT = 'NGPhylogeny.fr/1.0 (https://ngphylogeny.fr)'
 
 
 def _http_get(url, params=None, timeout=REQUEST_TIMEOUT):
-    return requests.get(
+    resp = requests.get(
         url,
         params=params,
         timeout=timeout,
         headers={'User-Agent': USER_AGENT},
+        stream=True,
     )
+    chunks = []
+    total = 0
+    try:
+        for chunk in resp.iter_content(chunk_size=65536):
+            if not chunk:
+                continue
+            total += len(chunk)
+            if total > MAX_RESPONSE_BYTES:
+                raise requests.RequestException("Upstream response exceeded size limit.")
+            chunks.append(chunk)
+        resp._content = b''.join(chunks)
+    finally:
+        resp.close()
+    return resp
 
 
 def _fetch_uniprot_fasta(acc):
@@ -88,8 +106,13 @@ def fetch_accessions(raw_query, max_items=MAX_ACCESSIONS):
     fastas = []
     fetched = []
     not_found = []
+    deadline = time.monotonic() + FETCH_DEADLINE_SECONDS
     for acc in unique:
         if not ACCESSION_RE.match(acc):
+            not_found.append(acc)
+            continue
+        if time.monotonic() > deadline:
+            truncated = True
             not_found.append(acc)
             continue
         res = fetch_single_accession(acc)
@@ -205,23 +228,25 @@ def search_orthodb_groups(query, level='', limit=12):
                 'gene_count': prof.get('gene_count') or item.get('gene_count'),
             })
     else:
+        deadline = time.monotonic() + FETCH_DEADLINE_SECONDS
         for gid in (payload.get('data') or [])[:params['limit']]:
             gid_str = str(gid)
             if not ORTHODB_GROUP_RE.match(gid_str):
                 continue
             ginfo = {'id': gid_str, 'name': gid_str, 'level_name': level_label or '', 'species_count': None, 'gene_count': None}
-            try:
-                gr = _http_get('https://data.orthodb.org/current/group', params={'id': gid_str}, timeout=6)
-                if gr.status_code == 200:
-                    gd = (gr.json().get('data') or {})
-                    if isinstance(gd, dict):
-                        ginfo['name'] = gd.get('name') or gid_str
-                        ginfo['level_name'] = gd.get('level_name') or ginfo['level_name']
-                        prof = gd.get('phyletic_profile') or {}
-                        ginfo['species_count'] = prof.get('species_count')
-                        ginfo['gene_count'] = prof.get('gene_count')
-            except (requests.RequestException, ValueError):
-                pass
+            if time.monotonic() <= deadline:
+                try:
+                    gr = _http_get('https://data.orthodb.org/current/group', params={'id': gid_str}, timeout=5)
+                    if gr.status_code == 200:
+                        gd = (gr.json().get('data') or {})
+                        if isinstance(gd, dict):
+                            ginfo['name'] = gd.get('name') or gid_str
+                            ginfo['level_name'] = gd.get('level_name') or ginfo['level_name']
+                            prof = gd.get('phyletic_profile') or {}
+                            ginfo['species_count'] = prof.get('species_count')
+                            ginfo['gene_count'] = prof.get('gene_count')
+                except (requests.RequestException, ValueError):
+                    pass
             groups.append(ginfo)
 
     result = {'groups': groups, 'resolved_level': level_label or '', 'error': ''}

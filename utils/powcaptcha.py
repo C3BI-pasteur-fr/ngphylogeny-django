@@ -27,7 +27,7 @@ import secrets
 
 from django.conf import settings
 from django.core import signing
-from django.core.cache import cache
+from django.core.cache import cache, caches
 from django.core.exceptions import ValidationError
 from django.forms import CharField, HiddenInput
 from django.utils.html import format_html
@@ -63,10 +63,14 @@ def _used_token_key(token):
         str(token).encode('utf-8')).hexdigest()
 
 
+def _pow_cache():
+    return caches['security'] if 'security' in settings.CACHES else cache
+
+
 def is_token_used(token):
     if not token:
         return False
-    return bool(cache.get(_used_token_key(token)))
+    return bool(_pow_cache().get(_used_token_key(token)))
 
 
 def consume_token(token):
@@ -77,7 +81,7 @@ def consume_token(token):
     """
     if not token:
         return False
-    return bool(cache.add(_used_token_key(token), 1, CHALLENGE_MAX_AGE_SECONDS))
+    return bool(_pow_cache().add(_used_token_key(token), 1, CHALLENGE_MAX_AGE_SECONDS))
 
 
 def make_challenge(difficulty=None):

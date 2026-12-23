@@ -1,3 +1,4 @@
+import os
 import requests
 import re
 from django.core.management.base import BaseCommand, CommandError
@@ -22,13 +23,13 @@ class Command(BaseCommand):
 
     def handle(self, *args, **options):
         galaxy_url = options.get('galaxyurl')
-        galaxy_key = options.get('galaxykey')
+        galaxy_key = options.get('galaxykey') or os.environ.get('NGPHYLO_GALAXY_KEY')
         user = options.get('user')
 
         galaxy_server = None
-        if galaxy_key is None:
+        if not galaxy_key:
             raise CommandError(
-                    'Please give a galaxy key with --galaxykey')
+                    'Please give a galaxy key with --galaxykey or NGPHYLO_GALAXY_KEY')
         
         if galaxy_url:
             galaxy_server, created = Server.objects.get_or_create(

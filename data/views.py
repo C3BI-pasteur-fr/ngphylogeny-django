@@ -1,17 +1,19 @@
 from urllib.error import HTTPError, URLError
-from urllib.parse import urljoin
+from urllib.parse import urljoin, urlsplit
 from urllib.request import urlopen, Request
+import io
 import json
 import re
 
 import tempfile
 import requests
-from django.http import StreamingHttpResponse
+from django.conf import settings
 from django.http import HttpResponse
 from django.http import JsonResponse
 from django.shortcuts import render, redirect
 from django.urls import reverse, reverse_lazy
 from django.utils.decorators import method_decorator
+from django.views.decorators.http import require_POST
 from django.views.generic.edit import FormView
 from .models import ExampleFile
 from .forms import UploadForm
@@ -197,6 +199,42 @@ class UploadView(UploadMixin, FormView):
         return super(UploadView, self).form_valid(form)
     
 
+def measure_managed_galaxy_dataset(gi, galaxy_server, file_id):
+    """
+    Validate that file_id belongs to a managed NGPhylogeny history and,
+    if downloadable, measure (nseq, length, seqaa) so Tool.rejection_reason()
+    cannot be bypassed by passing an existing Galaxy dataset ID.
+    """
+    data = get_managed_dataset(gi, galaxy_server, file_id)
+    dlurl = data.get('download_url')
+    if not dlurl:
+        return (0, 0, False)
+    max_bytes = (
+        getattr(settings, 'NGPHYLO_MAX_UPLOAD_MB', 50)
+        + getattr(settings, 'UPLOAD_FORM_OVERHEAD_MB', 1)
+    ) * 1024 * 1024
+    try:
+        response = _open_galaxy_download_url(gi, dlurl)
+    except (HTTPError, URLError):
+        return (0, 0, False)
+    try:
+        raw = response.read(max_bytes + 1)
+    finally:
+        response.close()
+    if len(raw) > max_bytes:
+        raise ValueError("Selected session file exceeds the maximum allowed size.")
+    nseq, length, seqaa = biofile.valid_fasta(io.BytesIO(raw))
+    if nseq > 0:
+        return (nseq, length, seqaa)
+    with tempfile.NamedTemporaryFile() as tmp:
+        tmp.write(raw)
+        tmp.flush()
+        dtype = biofile.detect_type(tmp.name)
+        if dtype in ('fasta', 'phylip'):
+            return biofile.nb_sequences(tmp.name, dtype)
+    return (0, 0, False)
+
+
 def _fetch_managed_dataset_bytes(request, file_id):
     gi = request.galaxy
     data = get_managed_dataset(gi, request.galaxy_server, file_id)
@@ -349,6 +387,10 @@ def display_tree_msa(request, tree_id, msa_id):
     })
 
 
+ALLOWED_ITOL_HOSTS = frozenset({'itol.embl.de', 'www.itol.embl.de'})
+
+
+@require_POST
 @connection_galaxy
 def export_to_itol(request, file_id):
     # retrieve newick from galaxy server
@@ -371,6 +413,12 @@ def export_to_itol(request, file_id):
             url_itol = 'https://itol.embl.de/upload.cgi'
             with open(tmpfile.name, 'rb') as fh:
                 r = requests.post(url_itol, files={'tname': "", 'tfile': fh}, timeout=30)
+            target = urlsplit(r.url)
+            if target.scheme not in ('http', 'https') or target.hostname not in ALLOWED_ITOL_HOSTS:
+                return render(request, 'error.html', {
+                    'errortitle': 'Error exporting to iTOL',
+                    'errormessage': 'Unexpected redirect received from iTOL.',
+                })
             return redirect(r.url)
     return render(request, 'error.html', {
         'errortitle': 'Error querying galaxy',
@@ -393,11 +441,12 @@ def get_example(request):
         example_file = ExampleFile.objects.filter(ext=ext_file).first()
 
     if example_file:
-        stream_response = StreamingHttpResponse(open(example_file.upload.path).read())
-        return stream_response
+        with open(example_file.upload.path, 'rb') as fh:
+            return HttpResponse(fh.read(), content_type='text/plain; charset=utf-8')
 
-    return StreamingHttpResponse()
+    return HttpResponse('', content_type='text/plain; charset=utf-8')
 
+@require_POST
 @connection_galaxy
 def add_file_to_session(request, file_id):
     """
@@ -421,6 +470,7 @@ def add_file_to_session(request, file_id):
     return redirect('history_detail', history_id=data.get('history_id'))
 
 
+@require_POST
 @connection_galaxy
 def remove_file_from_session(request, file_id):
     """

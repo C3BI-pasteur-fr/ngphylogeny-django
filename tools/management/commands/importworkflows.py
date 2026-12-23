@@ -139,28 +139,14 @@ class Command(BaseCommand):
         # for a more precise/faster alternative once you already know a
         # target Galaxy's stable base-workflow ids.
         workflows_list_limit = 100
-        workflows_url = '%s/%s/%s/?key=%s&limit=%d&offset=0&sort_by=create_time&sort_desc=false' % (
+        workflows_url = '%s/%s/%s/?limit=%d&offset=0&sort_by=create_time&sort_desc=false' % (
             galaxy_server.url,
             'api',
             'workflows',
-            api_key,
             workflows_list_limit)
 
-        # This is a raw (non-bioblend) Galaxy call, like the ones in
-        # data/views.py - bioblend>=1.4.0 moved auth from ?key= query
-        # params to an x-api-key header automatically, but this command
-        # predates that and never picked it up. Against a permissive
-        # Galaxy (e.g. a local dev instance) the query param alone is
-        # enough and this silently worked; against galaxy.pasteur.fr it
-        # doesn't - this request just gets a non-200 back, which this
-        # command already handles by logging "Problem while querying
-        # galaxy server" and returning without importing anything or
-        # raising, so importworkflows "succeeds" with zero workflows
-        # imported and no error in the init Job's own exit code. Send
-        # both, same as data/views.py's fix for the identical issue.
-        connection = requests.get(workflows_url, headers={'x-api-key': api_key})
-        print(workflows_url)
-        print(connection.status_code)
+        connection = requests.get(
+            workflows_url, headers={'x-api-key': api_key}, timeout=30)
         if connection.status_code == 200:
             wf_list = connection.json() or []
             for wf in wf_list:

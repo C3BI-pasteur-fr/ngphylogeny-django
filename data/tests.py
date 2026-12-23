@@ -596,7 +596,11 @@ class RemoveFileFromSessionTest(TestCase):
     def _remove(self):
         with patch('bioblend.galaxy.datasets.DatasetClient.show_dataset',
                    return_value={'history_id': 'h1'}):
-            return self.client.get(self.url)
+            return self.client.post(self.url)
+
+    def test_get_returns_405(self):
+        response = self.client.get(self.url)
+        self.assertEqual(response.status_code, 405)
 
     def test_session_without_files_redirects_instead_of_crashing(self):
         response = self._remove()
@@ -1133,9 +1137,11 @@ class ManagedGalaxyDatasetScopeTest(TestCase):
             (reverse('display_msa', kwargs={'file_id': 'secret1'}), {'HTTP_X_REQUESTED_WITH': 'XMLHttpRequest'}),
             (reverse('display_tree', kwargs={'file_id': 'secret1'}), {}),
             (reverse('display_tree_msa', kwargs={'tree_id': 'secret1', 'msa_id': 'secret2'}), {}),
-            (reverse('export_to_itol', kwargs={'file_id': 'secret1'}), {}),
-            (reverse('add_file_to_session', kwargs={'file_id': 'secret1'}), {}),
-            (reverse('remove_file_from_session', kwargs={'file_id': 'secret1'}), {}),
+        ]
+        post_endpoints = [
+            reverse('export_to_itol', kwargs={'file_id': 'secret1'}),
+            reverse('add_file_to_session', kwargs={'file_id': 'secret1'}),
+            reverse('remove_file_from_session', kwargs={'file_id': 'secret1'}),
         ]
         with patch('bioblend.galaxy.datasets.DatasetClient.show_dataset',
                    return_value=foreign_ds), \
@@ -1144,7 +1150,10 @@ class ManagedGalaxyDatasetScopeTest(TestCase):
              patch('data.views.requests.post') as mock_post:
             for url, headers in endpoints:
                 resp = self.client.get(url, **headers)
-                self.assertEqual(resp.status_code, 404, f"{url} with {headers}")
+                self.assertEqual(resp.status_code, 404, f"GET {url} with {headers}")
+            for url in post_endpoints:
+                resp = self.client.post(url)
+                self.assertEqual(resp.status_code, 404, f"POST {url}")
             mock_urlopen.assert_not_called()
             mock_job.assert_not_called()
             mock_post.assert_not_called()
@@ -1176,6 +1185,75 @@ class ManagedGalaxyDatasetScopeTest(TestCase):
                 reverse('display_tree_msa', kwargs={'tree_id': 'tree1', 'msa_id': 'msa1'}))
         self.assertEqual(resp.status_code, 404)
         mock_urlopen.assert_not_called()
+
+
+class DataSecurityHardeningTest(TestCase):
+    """
+    Security regression tests for F-08, F-09, F-12:
+    - State-changing endpoints (export_to_itol, add_file_to_session,
+      remove_file_from_session) reject GET with 405
+    - export_to_itol refuses redirecting to untrusted hosts
+    - markdown template filter escapes raw HTML
+    - seqfetch._http_get aborts responses exceeding MAX_RESPONSE_BYTES
+    """
+
+    def setUp(self):
+        with patch('galaxy.models.requests.get',
+                   return_value=Mock(status_code=200,
+                                      json=lambda: {'version_major': '25.1'})):
+            self.server = Server.objects.create(
+                url='http://fake-galaxy.example.org', current=True)
+        user = User.objects.create_user('sec-data-admin')
+        GalaxyUser.objects.create(
+            user=user, galaxy_server=self.server, api_key='fakekey',
+            anonymous=True)
+        WorkspaceHistory.objects.create(
+            history='sec-hist', name='Sec', email='',
+            galaxy_server=self.server, user=user, deleted=False)
+
+    def test_state_changing_data_endpoints_require_post(self):
+        for name in ('export_to_itol', 'add_file_to_session', 'remove_file_from_session'):
+            resp = self.client.get(reverse(name, kwargs={'file_id': 'f1'}))
+            self.assertEqual(resp.status_code, 405, name)
+
+    def test_export_to_itol_validates_redirect_host(self):
+        ds = {'history_id': 'sec-hist', 'download_url': '/api/datasets/t/display'}
+        fake_dl = Mock()
+        fake_dl.read.return_value = b'(A:0.1,B:0.2);'
+
+        evil_resp = Mock(status_code=200, text='SUCCESS: https://evil.example.com/phish')
+        with patch('bioblend.galaxy.datasets.DatasetClient.show_dataset', return_value=ds), \
+             patch('data.views.urlopen', return_value=fake_dl), \
+             patch('data.views.requests.post', return_value=evil_resp):
+            resp = self.client.post(reverse('export_to_itol', kwargs={'file_id': 't1'}))
+        self.assertEqual(resp.status_code, 502)
+
+        ok_resp = Mock(status_code=200, text='SUCCESS: https://itol.embl.de/tree/12345')
+        with patch('bioblend.galaxy.datasets.DatasetClient.show_dataset', return_value=ds), \
+             patch('data.views.urlopen', return_value=fake_dl), \
+             patch('data.views.requests.post', return_value=ok_resp):
+            resp = self.client.post(reverse('export_to_itol', kwargs={'file_id': 't1'}))
+        self.assertEqual(resp.status_code, 302)
+        self.assertEqual(resp['Location'], 'https://itol.embl.de/tree/12345')
+
+    def test_markdown_filter_escapes_raw_html(self):
+        from data.templatetags.markdown_extras import markdown_filter
+        rendered = markdown_filter('Hello <script>alert(1)</script> **world**')
+        self.assertNotIn('<script>', rendered)
+        self.assertIn('&lt;script&gt;', rendered)
+        self.assertIn('<strong>world</strong>', rendered)
+
+    def test_seqfetch_http_get_enforces_max_response_bytes(self):
+        import requests as req_lib
+        from data import seqfetch
+
+        fake_resp = Mock()
+        fake_resp.iter_content.return_value = [b'A' * 1024, b'B' * 1024]
+        with patch('data.seqfetch.MAX_RESPONSE_BYTES', 1500), \
+             patch('data.seqfetch.requests.get', return_value=fake_resp):
+            with self.assertRaises(req_lib.RequestException):
+                seqfetch._http_get('https://rest.uniprot.org/uniprotkb/P69905.fasta')
+        fake_resp.close.assert_called_once()
 
 
 

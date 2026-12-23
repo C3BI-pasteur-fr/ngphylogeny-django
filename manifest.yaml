@@ -49,11 +49,20 @@ spec:
         role: init
     spec:
       restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
       imagePullSecrets:
         - name: registry-gitlab
       containers:
         - name: init
           image: ${CI_REGISTRY_IMAGE}:${CI_COMMIT_REF_SLUG}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
           # Runs docker/init.sh as-is (migrations, admin user, tool_flags
           # fixture, and - since NGPHYLO_GALAXY_URL/KEY are set below -
           # linking the Galaxy server and importing its tools/workflows).
@@ -102,6 +111,12 @@ spec:
                   key: password
             - name: NGPHYLO_REDIS_URL
               value: "redis://redis:6379/0"
+            - name: NGPHYLO_REDIS_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: redis-credentials
+                  key: password
+                  optional: true
             # The Pasteur Galaxy server - external to this cluster, not
             # something this deployment runs (see CLAUDE.md's "upgrade
             # vs the old master branch" / the bioblend x-api-key notes
@@ -170,12 +185,21 @@ spec:
         app: ${NAMESPACE}
         role: web
     spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
       imagePullSecrets:
         - name: registry-gitlab
       containers:
         - name: web
           image: ${CI_REGISTRY_IMAGE}:${CI_COMMIT_REF_SLUG}
           imagePullPolicy: Always
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
           # uwsgi (already a dependency - see requirements.txt), not
           # `manage.py runserver` (Django's dev server, what
           # docker-compose.yml uses for local/IFB-Cloud-VM deployment) -
@@ -198,6 +222,8 @@ spec:
             - "2"
             - "--harakiri"
             - "120"
+            - "--limit-post"
+            - "53477376"
             # Without this, uWSGI treats SIGTERM as a "brutal reload", not
             # as a request to stop: on a failed liveness probe or a
             # rollout, it kills its workers and re-execs itself, while
@@ -307,6 +333,12 @@ spec:
                   key: password
             - name: NGPHYLO_REDIS_URL
               value: "redis://redis:6379/0"
+            - name: NGPHYLO_REDIS_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: redis-credentials
+                  key: password
+                  optional: true
             # The Pasteur Galaxy server - external to this cluster, not
             # something this deployment runs (see CLAUDE.md's "upgrade
             # vs the old master branch" / the bioblend x-api-key notes
@@ -319,15 +351,6 @@ spec:
                 secretKeyRef:
                   name: ngphylogeny-credentials
                   key: galaxy-key
-            - name: NGPHYLO_ADMIN_USER
-              value: "${ADMIN_USER}"
-            - name: NGPHYLO_ADMIN_EMAIL
-              value: "${ADMIN_EMAIL}"
-            - name: NGPHYLO_ADMIN_PASSWORD
-              valueFrom:
-                secretKeyRef:
-                  name: ngphylogeny-credentials
-                  key: admin-password
             - name: NGPHYLO_SECRET_KEY
               valueFrom:
                 secretKeyRef:
@@ -339,6 +362,10 @@ spec:
             # host below.
             - name: NGPHYLO_HTTPS_HOST
               value: "${PUBLIC_URL}"
+            - name: NGPHYLO_POD_IP
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.podIP
             - name: NGPHYLO_EMAIL_HOST
               value: "${EMAIL_HOST}"
             - name: NGPHYLO_EMAIL_PORT
@@ -392,6 +419,9 @@ spec:
               # page - the opposite of the intended effect.
               path: /status
               port: 8000
+              httpHeaders:
+                - name: Host
+                  value: "${PUBLIC_URL}"
             # Generous initial delay: a cold uwsgi worker's first request
             # (Django app loading, first DB connection) measured ~1-2s
             # locally but can run longer under load/slower storage -
@@ -432,6 +462,9 @@ spec:
             httpGet:
               path: /status
               port: 8000
+              httpHeaders:
+                - name: Host
+                  value: "${PUBLIC_URL}"
             initialDelaySeconds: 30
             periodSeconds: 10
             timeoutSeconds: 5
@@ -458,12 +491,21 @@ spec:
         app: ${NAMESPACE}
         role: celery-worker
     spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
       imagePullSecrets:
         - name: registry-gitlab
       containers:
         - name: celery-worker
           image: ${CI_REGISTRY_IMAGE}:${CI_COMMIT_REF_SLUG}
           imagePullPolicy: Always
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
           command: ["celery"]
           # --concurrency is explicit, not left to celery's own default
           # (billiard.cpu_count(), i.e. the node's total visible CPU
@@ -539,6 +581,12 @@ spec:
                   key: password
             - name: NGPHYLO_REDIS_URL
               value: "redis://redis:6379/0"
+            - name: NGPHYLO_REDIS_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: redis-credentials
+                  key: password
+                  optional: true
             # The Pasteur Galaxy server - external to this cluster, not
             # something this deployment runs (see CLAUDE.md's "upgrade
             # vs the old master branch" / the bioblend x-api-key notes
@@ -551,15 +599,6 @@ spec:
                 secretKeyRef:
                   name: ngphylogeny-credentials
                   key: galaxy-key
-            - name: NGPHYLO_ADMIN_USER
-              value: "${ADMIN_USER}"
-            - name: NGPHYLO_ADMIN_EMAIL
-              value: "${ADMIN_EMAIL}"
-            - name: NGPHYLO_ADMIN_PASSWORD
-              valueFrom:
-                secretKeyRef:
-                  name: ngphylogeny-credentials
-                  key: admin-password
             - name: NGPHYLO_SECRET_KEY
               valueFrom:
                 secretKeyRef:
@@ -616,12 +655,21 @@ spec:
         app: ${NAMESPACE}
         role: celery-beat
     spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
       imagePullSecrets:
         - name: registry-gitlab
       containers:
         - name: celery-beat
           image: ${CI_REGISTRY_IMAGE}:${CI_COMMIT_REF_SLUG}
           imagePullPolicy: Always
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
           command: ["celery"]
           args: ["-A", "NGPhylogeny_fr.celery:app", "beat", "-l", "INFO"]
           env:
@@ -656,27 +704,12 @@ spec:
                   key: password
             - name: NGPHYLO_REDIS_URL
               value: "redis://redis:6379/0"
-            # The Pasteur Galaxy server - external to this cluster, not
-            # something this deployment runs (see CLAUDE.md's "upgrade
-            # vs the old master branch" / the bioblend x-api-key notes
-            # for what this app expects from whatever Galaxy it points
-            # at).
-            - name: NGPHYLO_GALAXY_URL
-              value: "${GALAXY_URL}"
-            - name: NGPHYLO_GALAXY_KEY
+            - name: NGPHYLO_REDIS_PASSWORD
               valueFrom:
                 secretKeyRef:
-                  name: ngphylogeny-credentials
-                  key: galaxy-key
-            - name: NGPHYLO_ADMIN_USER
-              value: "${ADMIN_USER}"
-            - name: NGPHYLO_ADMIN_EMAIL
-              value: "${ADMIN_EMAIL}"
-            - name: NGPHYLO_ADMIN_PASSWORD
-              valueFrom:
-                secretKeyRef:
-                  name: ngphylogeny-credentials
-                  key: admin-password
+                  name: redis-credentials
+                  key: password
+                  optional: true
             - name: NGPHYLO_SECRET_KEY
               valueFrom:
                 secretKeyRef:
@@ -688,25 +721,6 @@ spec:
             # host below.
             - name: NGPHYLO_HTTPS_HOST
               value: "${PUBLIC_URL}"
-            - name: NGPHYLO_EMAIL_HOST
-              value: "${EMAIL_HOST}"
-            - name: NGPHYLO_EMAIL_PORT
-              value: "${EMAIL_PORT}"
-            - name: NGPHYLO_EMAIL_HOST_USER
-              value: "${EMAIL_HOST_USER}"
-            - name: NGPHYLO_EMAIL_HOST_PASSWORD
-              valueFrom:
-                secretKeyRef:
-                  name: ngphylogeny-credentials
-                  key: email-host-password
-            - name: NGPHYLO_EMAIL_USE_TLS
-              value: "${EMAIL_USE_TLS}"
-            - name: NGPHYLO_REPORT_RECIPIENTS
-              value: "${REPORT_RECIPIENTS}"
-            - name: NGPHYLO_REPORT_FROM_EMAIL
-              value: "${REPORT_FROM_EMAIL}"
-            - name: NGPHYLO_CONTACT_FORM_RECIPIENTS
-              value: "${CONTACT_FORM_RECIPIENTS}"
           resources:
             requests:
               memory: "128Mi"

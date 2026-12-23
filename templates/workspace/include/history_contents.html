@@ -35,11 +35,12 @@
                                     src="{% static 'images/ptree.svg' %}"> </span>
                                     Interactive tree
                                 </a>
-                                <a class="btn btn-warning btn-sm" title="Export tree to iTOL: Interactive Tree Of Life"
-                                   href="{% url 'export_to_itol' file.id %}"><i class="bi bi-box-arrow-up-right"
-                                                                                   aria-hidden="true"></i>
-                                    Export to iTol
-                                </a>
+                                <form method="post" action="{% url 'export_to_itol' file.id %}" target="_blank" class="d-inline">
+                                    {% csrf_token %}
+                                    <button type="submit" class="btn btn-warning btn-sm" title="Export tree to iTOL: Interactive Tree Of Life">
+                                        <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i> Export to iTol
+                                    </button>
+                                </form>
                             {% endif %}
                         {% elif 'error' in file.state %}
                             <a class="btn btn-outline-secondary btn-sm" title="shows error"

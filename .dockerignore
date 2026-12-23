@@ -21,3 +21,14 @@ Dockerfile
 **/__pycache__
 .Python
 env
+.env
+.env.*
+k8sdev-*.yaml
+k8sprod-*.yaml
+session
+session~
+worker_log
+.idea
+.DS_Store
+SECURITY_AUDIT.md
+*.log
