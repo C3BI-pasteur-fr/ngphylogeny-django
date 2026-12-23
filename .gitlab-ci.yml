@@ -203,6 +203,9 @@ build:
 #     the next deploy - re-run/retry the deploy job to flip it either way,
 #     changing the GitLab CI/CD variable alone doesn't affect an
 #     already-running pod.
+#   - MAINTENANCE_MESSAGE (plain, optional): custom notice shown on the
+#     maintenance page while MAINTENANCE is on (e.g. an expected return
+#     date; newlines are preserved). Left unset, shows the generic message.
 #   - MAINTENANCE_ALTERNATE_URL (plain, optional): URL of a temporary
 #     instance, shown on the maintenance page while MAINTENANCE is on.
 #     Left unset, the page shows only its generic message.

@@ -217,6 +217,10 @@ spec:
             # maintenance mode stays off.
             - name: NGPHYLO_MAINTENANCE_MODE
               value: "${MAINTENANCE}"
+            # Optional custom message shown on the maintenance page (e.g.
+            # expected return date). Empty = default generic message.
+            - name: NGPHYLO_MAINTENANCE_MESSAGE
+              value: "${MAINTENANCE_MESSAGE}"
             # Optional URL of a temporary instance, shown on the maintenance
             # page while maintenance mode is on. Empty = no such message.
             - name: NGPHYLO_MAINTENANCE_ALTERNATE_URL

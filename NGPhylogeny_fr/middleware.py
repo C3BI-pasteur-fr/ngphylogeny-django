@@ -53,9 +53,15 @@ class MaintenanceModeMiddleware:
             # empty) and .templates stays empty - caught by
             # assertTemplateUsed in tests before ever reaching a real
             # deployment with MAINTENANCE=true.
+            maintenance_message = (
+                settings.NGPHYLO_MAINTENANCE_MESSAGE or ''
+            ).replace('\\n', '\n')
             return TemplateResponse(
                 request, 'maintenance.html',
-                {'alternate_url': settings.NGPHYLO_MAINTENANCE_ALTERNATE_URL},
+                {
+                    'maintenance_message': maintenance_message,
+                    'alternate_url': settings.NGPHYLO_MAINTENANCE_ALTERNATE_URL,
+                },
                 status=503).render()
         return self.get_response(request)
 

@@ -271,6 +271,11 @@ DEFAULT_FROM_EMAIL = os.environ.get(
 NGPHYLO_MAINTENANCE_MODE = (
     os.environ.get('NGPHYLO_MAINTENANCE_MODE', '').lower() == 'true')
 
+# Optional: custom notice shown on the maintenance page (e.g. an expected
+# return date). Empty (the default) shows the plain generic message.
+NGPHYLO_MAINTENANCE_MESSAGE = os.environ.get(
+    'NGPHYLO_MAINTENANCE_MESSAGE', '')
+
 # Optional: a URL shown on the maintenance page pointing visitors at a
 # temporary instance while this one is down (e.g. while Galaxy is). Empty
 # (the default) shows the plain generic message only.

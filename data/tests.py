@@ -461,6 +461,22 @@ class MaintenanceModeTest(TestCase):
         self.assertTemplateNotUsed(response, 'maintenance.html')
 
     @override_settings(NGPHYLO_MAINTENANCE_MODE=True,
+                       NGPHYLO_MAINTENANCE_MESSAGE='Main instance offline.\nBack on January 4, 2027.')
+    def test_custom_maintenance_message_is_shown_when_set(self):
+        response = self.client.get('/')
+        self.assertEqual(response.status_code, 503)
+        self.assertContains(
+            response, 'Main instance offline.<br>Back on January 4, 2027.',
+            status_code=503)
+        self.assertNotContains(response, 'back shortly', status_code=503)
+
+    @override_settings(NGPHYLO_MAINTENANCE_MODE=True,
+                       NGPHYLO_MAINTENANCE_MESSAGE='')
+    def test_default_maintenance_message_shown_when_unset(self):
+        response = self.client.get('/')
+        self.assertContains(response, 'currently under maintenance', status_code=503)
+
+    @override_settings(NGPHYLO_MAINTENANCE_MODE=True,
                        NGPHYLO_MAINTENANCE_ALTERNATE_URL='https://temp.example.org')
     def test_alternate_url_is_shown_when_set(self):
         response = self.client.get('/')
