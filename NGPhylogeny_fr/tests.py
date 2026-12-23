@@ -121,6 +121,9 @@ class StreamingUploadAndSecurityHeadersTest(TestCase):
         resp = mw_default(req)
         self.assertIn('Content-Security-Policy', resp)
         self.assertIn("object-src 'none'", resp['Content-Security-Policy'])
+        self.assertIn('https://fonts.googleapis.com', resp['Content-Security-Policy'])
+        self.assertIn('https://fonts.gstatic.com', resp['Content-Security-Policy'])
+        self.assertIn('https://itol.embl.de', resp['Content-Security-Policy'])
 
         def stricter_view(r):
             res = HttpResponse('raw')

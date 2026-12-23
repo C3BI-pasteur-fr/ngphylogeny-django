@@ -1650,15 +1650,22 @@ table.history-table {
 .status-pill-error .dot { background: #d9534f; }
 
 .history-table .actions { white-space: nowrap; text-align: right; }
+.history-table .actions form { display: inline; margin: 0; padding: 0; }
 .history-table .icon-btn {
     display: inline-flex;
     align-items: center;
     justify-content: center;
     width: 30px;
     height: 30px;
+    padding: 0;
+    border: 0;
     border-radius: 7px;
     background: #f1f3f6;
     color: #4b5563;
+    font: inherit;
+    line-height: 1;
+    vertical-align: middle;
+    cursor: pointer;
     text-decoration: none;
     transition: background-color .1s ease, color .1s ease;
 }
