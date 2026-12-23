@@ -46,14 +46,22 @@
                                  );
             // We propose to use a galaxy file (stored in the session)
             // as input of the tool
-            if(compatible_inputs && compatible_inputs.length > 0){
-                var selectField = "<select class='form-select mt-2' id='galaxyfile_" + fileInput.attr('name')+"' name='galaxyfile_" + fileInput.attr('name')+"'>";
-                selectField += "<option value='none'>--</option>";
-                for(var i in compatible_inputs){
-                   selectField += "<option value='"+compatible_inputs[i].id+"'>"+compatible_inputs[i].name+"</option>";
+            if (compatible_inputs && compatible_inputs.length > 0) {
+                var fieldName = fileInput.attr('name') || '';
+                var $selectField = $('<select></select>')
+                    .addClass('form-select mt-2')
+                    .attr('id', 'galaxyfile_' + fieldName)
+                    .attr('name', 'galaxyfile_' + fieldName);
+                $selectField.append($('<option></option>').val('none').text('--'));
+                for (var i = 0; i < compatible_inputs.length; i++) {
+                    var item = compatible_inputs[i];
+                    $selectField.append(
+                        $('<option></option>')
+                            .val(item && item.id != null ? String(item.id) : '')
+                            .text(item && item.name != null ? String(item.name) : '')
+                    );
                 }
-                selectField += "</select>";
-                parentFileDiv.append(selectField);
+                parentFileDiv.append($selectField);
             }
 
             //read file

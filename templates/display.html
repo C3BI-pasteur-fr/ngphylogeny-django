@@ -13,8 +13,9 @@
         $(document).ready(function(){
         $.ajax({
         url: document.URL,
+        dataType: 'text',
         success: function(data) {
-            $('#view').html("<pre>"+data+"</pre>");
+            $('#view').empty().append($('<pre></pre>').text(data));
         }});
         });
 </script>

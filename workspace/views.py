@@ -14,7 +14,7 @@ from django.contrib.admin.views.decorators import staff_member_required
 from django.core import signing
 from django.core.cache import cache
 from django.db.models import Q
-from django.http import HttpResponse
+from django.http import Http404, HttpResponse
 from django.urls import reverse, reverse_lazy
 from django.utils import timezone
 from django.utils.decorators import method_decorator
@@ -32,6 +32,7 @@ from galaxy.decorator import connection_galaxy
 from galaxy.outage import (
     GALAXY_UNREACHABLE_EXCEPTIONS, galaxy_polling_paused, is_galaxy_outage,
     pause_galaxy_polling)
+from .access import get_managed_dataset, is_managed_history
 from .models import WorkspaceHistory
 from .reports import CATEGORY_LABELS, build_report_web_context
 from .rocrate import build_rocrate_metadata
@@ -823,6 +824,8 @@ def get_dataset_toolprovenance(request, history_id, ):
     """
     Ajax: return tool id who produced the dataset
     """
+    if not is_managed_history(history_id, request.galaxy_server):
+        raise Http404("History not found")
     context = dict()
     if request.POST:
         gi = request.galaxy
@@ -874,7 +877,8 @@ def get_dataset_citations(request, history_id):
     tools = []
     gi = request.galaxy
     try:
-        w = WorkspaceHistory.objects.get(history=history_id)
+        w = WorkspaceHistory.objects.get(
+            history=history_id, galaxy_server=request.galaxy_server, deleted=False)
         w.history_content = _parse_history_json(w.history_content_json, [])
         for file in w.history_content:
             try:
@@ -931,7 +935,8 @@ def get_dataset_citations_bibtex(request, history_id):
     tools = []
     gi = request.galaxy
     try:
-        w = WorkspaceHistory.objects.get(history=history_id)
+        w = WorkspaceHistory.objects.get(
+            history=history_id, galaxy_server=request.galaxy_server, deleted=False)
         w.history_content = _parse_history_json(w.history_content_json, [])
         for file in w.history_content:
             dataset_provenance = gi.histories.show_dataset_provenance(
@@ -960,7 +965,8 @@ def get_dataset_citations_txt(request, history_id):
     tools = []
     gi = request.galaxy
     try:
-        w = WorkspaceHistory.objects.get(history=history_id)
+        w = WorkspaceHistory.objects.get(
+            history=history_id, galaxy_server=request.galaxy_server, deleted=False)
         w.history_content = _parse_history_json(w.history_content_json, [])
         for file in w.history_content:
             dataset_provenance = gi.histories.show_dataset_provenance(
@@ -991,19 +997,16 @@ class GalaxyErrorView(TemplateView):
         gi = self.request.galaxy
         context = super(GalaxyErrorView, self).get_context_data(*args, **kwargs)
         dsid = kwargs.get('id')
-        ds = gi.datasets.show_dataset(dsid)
-        state = ''
-        name = ''
+        ds = get_managed_dataset(gi, self.request.galaxy_server, dsid)
+        state = ds.get('state') or ''
+        name = ds.get('name') or ''
         errormessage = ''
-        hid=''
-        if ds is not None:
-            state = ds.get('state')
-            #errormessage = ds.get('misc_info')
-            job = ds.get('creating_job')
-            jinfo = gi.jobs.show_job(job,full_details=True)
-            errormessage = jinfo.get('stderr')+jinfo.get('stdout')
-            hid = ds.get('history_id')
-            name = ds.get('name')
+        hid = ds.get('history_id') or ''
+        job = ds.get('creating_job')
+        if job:
+            jinfo = gi.jobs.show_job(job, full_details=True)
+            if isinstance(jinfo, dict):
+                errormessage = (jinfo.get('stderr') or '') + (jinfo.get('stdout') or '')
         context['state'] = state
         context['error'] = errormessage
         context['history_id'] = hid

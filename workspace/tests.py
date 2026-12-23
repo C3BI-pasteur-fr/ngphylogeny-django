@@ -3007,3 +3007,70 @@ class DownloadAllZipTest(TestCase):
         self.assertIn('id="tree-preview-msa-link"', html)
         self.assertIn('/data/displaytreemsa/d2/d1', html)
 
+
+class WorkspaceGalaxyProxyScopeTest(TestCase):
+    """
+    Security regression tests for F-02 in workspace views:
+    - GalaxyErrorView must reject datasets outside managed WorkspaceHistory rows
+    - get_dataset_toolprovenance must reject unmanaged history IDs before calling Galaxy
+    """
+
+    def setUp(self):
+        with patch('galaxy.models.requests.get',
+                   return_value=Mock(status_code=200,
+                                      json=lambda: {'version_major': '25.1'})):
+            self.server = Server.objects.create(
+                url='http://fake-galaxy.example.org', current=True)
+        self.user = User.objects.create_user('ws-scope-admin')
+        GalaxyUser.objects.create(
+            user=self.user, galaxy_server=self.server, api_key='fakekey',
+            anonymous=True)
+        WorkspaceHistory.objects.create(
+            history='managed-ws-hist', name='Managed', email='',
+            galaxy_server=self.server, user=self.user, deleted=False)
+        WorkspaceHistory.objects.create(
+            history='deleted-ws-hist', name='Deleted', email='',
+            galaxy_server=self.server, user=self.user, deleted=True)
+
+    def test_galaxy_error_view_rejects_unmanaged_dataset_with_404(self):
+        for hist_id in ('foreign-hist', 'deleted-ws-hist'):
+            with patch('bioblend.galaxy.datasets.DatasetClient.show_dataset',
+                       return_value={'history_id': hist_id, 'creating_job': 'j1',
+                                     'state': 'error', 'name': 'secret'}), \
+                 patch('bioblend.galaxy.jobs.JobsClient.show_job') as mock_job:
+                resp = self.client.get(
+                    reverse('galaxy_error_url', kwargs={'id': 'ds-foreign'}))
+            self.assertEqual(resp.status_code, 404, hist_id)
+            mock_job.assert_not_called()
+
+    def test_galaxy_error_view_allows_managed_dataset(self):
+        with patch('bioblend.galaxy.datasets.DatasetClient.show_dataset',
+                   return_value={'history_id': 'managed-ws-hist', 'creating_job': 'j1',
+                                 'state': 'error', 'name': 'PhyML output'}), \
+             patch('bioblend.galaxy.jobs.JobsClient.show_job',
+                   return_value={'stderr': 'Tool stderr ', 'stdout': 'Tool stdout'}):
+            resp = self.client.get(
+                reverse('galaxy_error_url', kwargs={'id': 'ds-ok'}))
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, 'Tool stderr')
+        self.assertContains(resp, 'Tool stdout')
+
+    def test_get_dataset_toolprovenance_rejects_unmanaged_history_with_404(self):
+        for hist_id in ('foreign-hist', 'deleted-ws-hist'):
+            with patch('bioblend.galaxy.histories.HistoryClient.show_dataset_provenance') as mock_prov:
+                resp = self.client.post(
+                    reverse('get_dataset_tool', kwargs={'history_id': hist_id}),
+                    {'dataset_id': 'ds1'})
+            self.assertEqual(resp.status_code, 404, hist_id)
+            mock_prov.assert_not_called()
+
+    def test_get_dataset_toolprovenance_allows_managed_history(self):
+        with patch('bioblend.galaxy.histories.HistoryClient.show_dataset_provenance',
+                   return_value={'tool_id': 'mafft'}):
+            resp = self.client.post(
+                reverse('get_dataset_tool', kwargs={'history_id': 'managed-ws-hist'}),
+                {'dataset_id': 'ds1'})
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.json(), {'tool_id': 'mafft', 'dataset_id': 'ds1'})
+
+

@@ -678,3 +678,19 @@ class ToolBioToolsAndInfoModalTest(TestCase):
         html = resp.content.decode()
         self.assertIn('id="toolInfoModal"', html)
         self.assertIn('data-info-url="%s"' % reverse('tool_info', kwargs={'pk': self.tool.pk}), html)
+
+
+class ToolFormTemplateXSSHardeningTest(TestCase):
+    """
+    Security regression test for F-01: templates/tools/tool_form.html must
+    construct session-file <option> elements via .val()/.text() rather than
+    concatenating dataset names into raw HTML strings.
+    """
+
+    def test_tool_form_template_builds_galaxyfile_options_safely(self):
+        from django.template.loader import get_template
+        source = get_template('tools/tool_form.html').template.source
+        self.assertNotIn("compatible_inputs[i].name+\"</option>\"", source)
+        self.assertNotIn("compatible_inputs[i].id+\"'\"", source)
+        self.assertIn(".text(item && item.name != null ? String(item.name) : '')", source)
+

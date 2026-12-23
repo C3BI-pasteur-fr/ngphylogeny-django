@@ -10,6 +10,7 @@ from django.urls import reverse
 from galaxy.models import GalaxyUser, Server
 from utils import biofile
 from data.views import UploadMixin
+from workspace.models import WorkspaceHistory
 
 
 class ValidFastaTest(TestCase):
@@ -520,6 +521,9 @@ class DisplayViewsAjaxDetectionTest(TestCase):
         GalaxyUser.objects.create(
             user=user, galaxy_server=self.server, api_key='fakekey',
             anonymous=True)
+        WorkspaceHistory.objects.create(
+            history='hist1', name='Test history', email='',
+            galaxy_server=self.server, user=user)
 
     def test_display_file_non_ajax_renders_template_without_crashing(self):
         with patch('bioblend.galaxy.datasets.DatasetClient.show_dataset',
@@ -547,7 +551,8 @@ class DisplayViewsAjaxDetectionTest(TestCase):
 
     def test_display_params_ajax_returns_job_json_without_crashing(self):
         with patch('bioblend.galaxy.datasets.DatasetClient.show_dataset',
-                   return_value={'creating_job': 'job1'}), \
+                   return_value={'creating_job': 'job1',
+                                  'history_id': 'hist1'}), \
              patch('bioblend.galaxy.jobs.JobsClient.show_job',
                    return_value={'tool_id': 'mytool'}):
             response = self.client.get(
@@ -578,9 +583,13 @@ class RemoveFileFromSessionTest(TestCase):
                                       json=lambda: {'version_major': '25.1'})):
             server = Server.objects.create(
                 url='http://fake-galaxy.example.org', current=True)
+        user = User.objects.create_user('admin')
         GalaxyUser.objects.create(
-            user=User.objects.create_user('admin'), galaxy_server=server,
+            user=user, galaxy_server=server,
             api_key='fakekey', anonymous=True)
+        WorkspaceHistory.objects.create(
+            history='h1', name='Test history', email='',
+            galaxy_server=server, user=user)
         self.url = reverse('remove_file_from_session',
                            kwargs={'file_id': 'f1'})
 
@@ -632,6 +641,9 @@ class DownloadFileContentTest(TestCase):
         GalaxyUser.objects.create(
             user=user, galaxy_server=self.server, api_key='fakekey',
             anonymous=True)
+        WorkspaceHistory.objects.create(
+            history='hist1', name='Test history', email='',
+            galaxy_server=self.server, user=user)
 
     def test_downloaded_content_is_served_intact_not_garbled(self):
         original = b'Hello World\nThis is a real dataset.\n'
@@ -698,6 +710,9 @@ class TreeVisualizationTest(TestCase):
         GalaxyUser.objects.create(
             user=user, galaxy_server=self.server, api_key='fakekey',
             anonymous=True)
+        WorkspaceHistory.objects.create(
+            history='hist1', name='Test history', email='',
+            galaxy_server=self.server, user=user)
 
     def test_newick_tree_is_rendered_as_real_text_not_a_bytes_repr(self):
         newick = b'(A:0.1,(B:0.2,C:0.3):0.15);'
@@ -849,6 +864,9 @@ class DisplayTreeMsaViewTest(TestCase):
         GalaxyUser.objects.create(
             user=user, galaxy_server=self.server, api_key='fakekey',
             anonymous=True)
+        WorkspaceHistory.objects.create(
+            history='hist1', name='Test history', email='',
+            galaxy_server=self.server, user=user)
 
     def test_display_tree_msa_renders_linked_viewer(self):
         fake_response = Mock()
@@ -949,6 +967,215 @@ class SequenceFetcherRateLimitTest(TestCase):
         self.assertEqual(r2.status_code, 200)
         self.assertEqual(r3.status_code, 429)
         self.assertIn('Retry-After', r3)
+
+
+class DataViewsXSSHardeningTest(TestCase):
+    """
+    Security regression tests for F-01:
+    - display_raw must serve text/plain + nosniff + sandbox CSP (never text/html)
+    - download_file must serve application/octet-stream with a sanitized quoted filename
+    - display.html and display_params.html must use safe DOM .text() insertion
+    - display_params AJAX must allowlist only safe job metadata fields
+    """
+
+    def setUp(self):
+        with patch('galaxy.models.requests.get',
+                   return_value=Mock(status_code=200,
+                                      json=lambda: {'version_major': '25.1'})):
+            self.server = Server.objects.create(
+                url='http://fake-galaxy.example.org', current=True)
+        user = User.objects.create_user('xss-admin')
+        GalaxyUser.objects.create(
+            user=user, galaxy_server=self.server, api_key='fakekey',
+            anonymous=True)
+        WorkspaceHistory.objects.create(
+            history='hist-xss', name='XSS test', email='',
+            galaxy_server=self.server, user=user)
+
+    def test_display_raw_returns_sandboxed_plain_text_not_html(self):
+        payload = b'>seq1 <script>alert(1)</script>\nACGT\n'
+        fake_resp = Mock()
+        fake_resp.read.return_value = payload
+        with patch('bioblend.galaxy.datasets.DatasetClient.show_dataset',
+                   return_value={'download_url': '/api/datasets/x/display',
+                                 'name': 'evil', 'file_ext': 'fasta',
+                                 'history_id': 'hist-xss'}), \
+             patch('data.views.urlopen', return_value=fake_resp):
+            resp = self.client.get(reverse('display_raw', kwargs={'file_id': 'ds-xss'}))
+
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp['Content-Type'], 'text/plain; charset=utf-8')
+        self.assertEqual(resp['X-Content-Type-Options'], 'nosniff')
+        self.assertEqual(resp['Content-Security-Policy'], "default-src 'none'; sandbox")
+        self.assertNotIn('Content-Disposition', resp)
+        self.assertEqual(resp.content, payload)
+
+    def test_download_file_returns_octet_stream_with_sanitized_quoted_filename(self):
+        fake_resp = Mock()
+        fake_resp.read.return_value = b'>s1\nACGT\n'
+        with patch('bioblend.galaxy.datasets.DatasetClient.show_dataset',
+                   return_value={'download_url': '/api/datasets/x/display',
+                                 'name': 'evil"; filename="x.html',
+                                 'file_ext': 'fasta',
+                                 'history_id': 'hist-xss'}), \
+             patch('data.views.urlopen', return_value=fake_resp):
+            resp = self.client.get(reverse('download_file', kwargs={'file_id': 'ds-xss'}))
+
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp['Content-Type'], 'application/octet-stream')
+        self.assertEqual(resp['X-Content-Type-Options'], 'nosniff')
+        cd = resp['Content-Disposition']
+        self.assertTrue(cd.startswith('attachment; filename="'))
+        self.assertTrue(cd.endswith('"'))
+        inner = cd[len('attachment; filename="'):-1]
+        self.assertNotIn('"', inner)
+        self.assertNotIn(';', inner)
+        self.assertTrue(inner.endswith('.fasta'))
+
+    def test_display_template_uses_safe_text_insertion(self):
+        with patch('bioblend.galaxy.datasets.DatasetClient.show_dataset',
+                   return_value={'history_id': 'hist-xss'}):
+            resp = self.client.get(reverse('display_file', kwargs={'file_id': 'ds-xss'}))
+        self.assertEqual(resp.status_code, 200)
+        html = resp.content.decode()
+        self.assertIn('.text(data)', html)
+        self.assertNotIn('"<pre>"+data+"</pre>"', html)
+
+    def test_display_params_template_uses_safe_text_insertion(self):
+        with patch('bioblend.galaxy.datasets.DatasetClient.show_dataset',
+                   return_value={'history_id': 'hist-xss', 'creating_job': 'job1'}):
+            resp = self.client.get(reverse('display_params', kwargs={'file_id': 'ds-xss'}))
+        self.assertEqual(resp.status_code, 200)
+        html = resp.content.decode()
+        self.assertNotIn('"+par[p]+"', html)
+        self.assertNotIn('"+ par[p]+"', html)
+        self.assertNotIn('"+cli+"', html)
+        self.assertIn('.text(valText)', html)
+
+    def test_display_params_ajax_allowlists_safe_job_fields(self):
+        raw_job = {
+            'tool_id': 'mafft',
+            'params': {
+                '__workflow_invocation_uuid__': 'inv-123',
+                '__job_resource': 'internal',
+                'chromInfo': '/galaxy/chrom',
+                'dbkey': '?',
+                'gap_penalty': '1.53',
+            },
+            'command_line': 'mafft --auto input.fa > out.fa',
+            'user_email': 'admin@pasteur.fr',
+            'external_id': 'slurm-99999',
+            'working_directory': '/srv/galaxy/jobs/001',
+        }
+        with patch('bioblend.galaxy.datasets.DatasetClient.show_dataset',
+                   return_value={'history_id': 'hist-xss', 'creating_job': 'job1'}), \
+             patch('bioblend.galaxy.jobs.JobsClient.show_job', return_value=raw_job):
+            resp = self.client.get(
+                reverse('display_params', kwargs={'file_id': 'ds-xss'}),
+                HTTP_X_REQUESTED_WITH='XMLHttpRequest',
+            )
+        self.assertEqual(resp.status_code, 200)
+        payload = resp.json()
+        self.assertEqual(payload['tool_id'], 'mafft')
+        self.assertEqual(payload['params'], {'gap_penalty': '1.53'})
+        self.assertEqual(payload['command_line'], 'mafft --auto input.fa > out.fa')
+        self.assertNotIn('user_email', payload)
+        self.assertNotIn('external_id', payload)
+        self.assertNotIn('working_directory', payload)
+
+
+class ManagedGalaxyDatasetScopeTest(TestCase):
+    """
+    Security regression tests for F-02:
+    Every /data/* endpoint that proxies Galaxy datasets or job info must
+    reject datasets not belonging to a non-deleted NGPhylogeny
+    WorkspaceHistory on the active Galaxy server with 404.
+    """
+
+    def setUp(self):
+        with patch('galaxy.models.requests.get',
+                   return_value=Mock(status_code=200,
+                                      json=lambda: {'version_major': '25.1'})):
+            self.other_server = Server.objects.create(
+                url='http://other-galaxy.example.org', current=False)
+            self.server = Server.objects.create(
+                url='http://fake-galaxy.example.org', current=True)
+        user = User.objects.create_user('scope-admin')
+        GalaxyUser.objects.create(
+            user=user, galaxy_server=self.server, api_key='fakekey',
+            anonymous=True)
+        WorkspaceHistory.objects.create(
+            history='managed-hist', name='Managed', email='',
+            galaxy_server=self.server, user=user, deleted=False)
+        WorkspaceHistory.objects.create(
+            history='deleted-hist', name='Deleted', email='',
+            galaxy_server=self.server, user=user, deleted=True)
+        WorkspaceHistory.objects.create(
+            history='other-server-hist', name='Other', email='',
+            galaxy_server=self.other_server, user=user, deleted=False)
+
+    def test_unmanaged_dataset_returns_404_across_all_data_endpoints(self):
+        foreign_ds = {
+            'history_id': 'foreign-private-history',
+            'download_url': '/api/datasets/secret/display',
+            'creating_job': 'secret-job',
+            'name': 'private.fasta',
+            'file_ext': 'fasta',
+        }
+        endpoints = [
+            (reverse('download_file', kwargs={'file_id': 'secret1'}), {}),
+            (reverse('display_raw', kwargs={'file_id': 'secret1'}), {}),
+            (reverse('display_file', kwargs={'file_id': 'secret1'}), {}),
+            (reverse('display_file', kwargs={'file_id': 'secret1'}), {'HTTP_X_REQUESTED_WITH': 'XMLHttpRequest'}),
+            (reverse('display_params', kwargs={'file_id': 'secret1'}), {}),
+            (reverse('display_params', kwargs={'file_id': 'secret1'}), {'HTTP_X_REQUESTED_WITH': 'XMLHttpRequest'}),
+            (reverse('display_msa', kwargs={'file_id': 'secret1'}), {}),
+            (reverse('display_msa', kwargs={'file_id': 'secret1'}), {'HTTP_X_REQUESTED_WITH': 'XMLHttpRequest'}),
+            (reverse('display_tree', kwargs={'file_id': 'secret1'}), {}),
+            (reverse('display_tree_msa', kwargs={'tree_id': 'secret1', 'msa_id': 'secret2'}), {}),
+            (reverse('export_to_itol', kwargs={'file_id': 'secret1'}), {}),
+            (reverse('add_file_to_session', kwargs={'file_id': 'secret1'}), {}),
+            (reverse('remove_file_from_session', kwargs={'file_id': 'secret1'}), {}),
+        ]
+        with patch('bioblend.galaxy.datasets.DatasetClient.show_dataset',
+                   return_value=foreign_ds), \
+             patch('data.views.urlopen') as mock_urlopen, \
+             patch('bioblend.galaxy.jobs.JobsClient.show_job') as mock_job, \
+             patch('data.views.requests.post') as mock_post:
+            for url, headers in endpoints:
+                resp = self.client.get(url, **headers)
+                self.assertEqual(resp.status_code, 404, f"{url} with {headers}")
+            mock_urlopen.assert_not_called()
+            mock_job.assert_not_called()
+            mock_post.assert_not_called()
+
+    def test_deleted_and_other_server_histories_return_404(self):
+        for hist_id in ('deleted-hist', 'other-server-hist'):
+            ds = {
+                'history_id': hist_id,
+                'download_url': '/api/datasets/x/display',
+                'name': 'file', 'file_ext': 'txt',
+            }
+            with patch('bioblend.galaxy.datasets.DatasetClient.show_dataset',
+                       return_value=ds), \
+                 patch('data.views.urlopen') as mock_urlopen:
+                resp = self.client.get(reverse('display_raw', kwargs={'file_id': 'x'}))
+                self.assertEqual(resp.status_code, 404, hist_id)
+                mock_urlopen.assert_not_called()
+
+    def test_display_tree_msa_rejects_when_msa_is_unmanaged(self):
+        def fake_show(dataset_id):
+            if dataset_id == 'tree1':
+                return {'history_id': 'managed-hist', 'download_url': '/api/datasets/tree1/display'}
+            return {'history_id': 'foreign-private-history', 'download_url': '/api/datasets/msa1/display'}
+
+        with patch('bioblend.galaxy.datasets.DatasetClient.show_dataset',
+                   side_effect=fake_show), \
+             patch('data.views.urlopen') as mock_urlopen:
+            resp = self.client.get(
+                reverse('display_tree_msa', kwargs={'tree_id': 'tree1', 'msa_id': 'msa1'}))
+        self.assertEqual(resp.status_code, 404)
+        mock_urlopen.assert_not_called()
 
 
 

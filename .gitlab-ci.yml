@@ -273,7 +273,8 @@ build:
 #     manifest.yaml/manifest_datastores.yaml (stringData, never committed):
 #     POSTGRES_PASSWORD, DJANGO_SECRET_KEY (generate with
 #     `python -c "import secrets; print(secrets.token_urlsafe(48))"`),
-#     ADMIN_PASSWORD, GALAXY_KEY (a Pasteur Galaxy admin API key),
+#     ADMIN_PASSWORD, GALAXY_KEY (a dedicated, unprivileged Pasteur Galaxy
+#     service-account API key — never use a Galaxy admin API key),
 #     EMAIL_HOST_PASSWORD (leave unset/empty if email isn't needed yet -
 #     sending just no-ops, same as every other deployment in this repo).
 # See CLAUDE.md's "Kubernetes deployment" section for more detail.

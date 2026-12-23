@@ -2,6 +2,7 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urljoin
 from urllib.request import urlopen, Request
 import json
+import re
 
 import tempfile
 import requests
@@ -16,6 +17,7 @@ from .models import ExampleFile
 from .forms import UploadForm
 from . import seqfetch
 from galaxy.decorator import connection_galaxy
+from workspace.access import get_managed_dataset
 from workspace.views import get_or_create_history
 from blast.models import BlastRun
 from utils import biofile
@@ -25,21 +27,47 @@ from utils.ratelimit import check_fetcher_rate_limit
 def _open_galaxy_download_url(gi, dlurl):
     """
     Raw (non-bioblend) fetch of a dataset's actual file content, once
-    show_dataset() has already succeeded and handed back a download_url
+    get_managed_dataset() has already succeeded and handed back a download_url
     (see CLAUDE.md's "x-api-key header" note on why this bypasses
-    bioblend entirely). show_dataset() succeeding doesn't guarantee this
-    still will: workspace.tasks.deleteoldgalaxyhistory() purges a
-    history's actual files on Galaxy (delete_history(..., purge=True))
-    while the dataset's own metadata row can remain queryable - and none
-    of download_file/tree_visualization/export_to_itol have an ownership
-    check, so an old dataset id stays directly reachable long after its
-    real data is gone (a real production 500: urllib.error.HTTPError:
-    HTTP Error 404: Not Found, uncaught). Raises HTTPError/URLError
-    uncaught by design - callers render a clean error page instead.
+    bioblend entirely). Raises HTTPError/URLError uncaught by design -
+    callers render a clean error page instead.
     """
     url = urljoin(gi.base_url, dlurl)
     req = Request(url, headers={'x-api-key': gi.key})
-    return urlopen(req)
+    return urlopen(req, timeout=30)
+
+
+def _sanitize_download_filename(name, ext):
+    cleaned = re.sub(r'[^A-Za-z0-9._-]+', '_', (name or 'download').strip()).strip('._')
+    if not cleaned:
+        cleaned = 'download'
+    ext_clean = re.sub(r'[^A-Za-z0-9]+', '', (ext or '').strip())
+    if ext_clean and not cleaned.lower().endswith('.' + ext_clean.lower()):
+        return '%s.%s' % (cleaned, ext_clean)
+    return cleaned
+
+
+def _sanitize_job_params(job):
+    """
+    Allowlist only the fields templates/display_params.html needs,
+    avoiding leaking internal Galaxy job metadata (runner IDs, user
+    emails, server paths/env, metrics, etc.) from gi.jobs.show_job().
+    """
+    if not isinstance(job, dict):
+        return {'tool_id': '', 'params': {}, 'command_line': ''}
+    raw_params = job.get('params')
+    safe_params = {}
+    if isinstance(raw_params, dict):
+        for k, v in raw_params.items():
+            if (k in ('__workflow_invocation_uuid__', 'chromInfo', 'dbkey')
+                    or str(k).startswith('__')):
+                continue
+            safe_params[k] = v
+    return {
+        'tool_id': job.get('tool_id') or '',
+        'params': safe_params,
+        'command_line': job.get('command_line') or '',
+    }
 
 
 def _galaxy_download_error_response(request, exc):
@@ -169,47 +197,51 @@ class UploadView(UploadMixin, FormView):
         return super(UploadView, self).form_valid(form)
     
 
+def _fetch_managed_dataset_bytes(request, file_id):
+    gi = request.galaxy
+    data = get_managed_dataset(gi, request.galaxy_server, file_id)
+    dlurl = data.get('download_url')
+    if not dlurl:
+        return data, None, HttpResponse(
+            "No file download URL corresponds to the given dataset.",
+            content_type='text/plain; charset=utf-8',
+            status=404,
+        )
+    try:
+        response = _open_galaxy_download_url(gi, dlurl)
+    except (HTTPError, URLError) as e:
+        return data, None, _galaxy_download_error_response(request, e)
+    try:
+        payload = response.read()
+    finally:
+        response.close()
+    return data, payload, None
+
+
 @connection_galaxy
 def download_file(request, file_id):
-    """permet a l'utilisateur de telecharger le fichier grace a l'api"""
-    gi = request.galaxy
-    data = gi.datasets.show_dataset(dataset_id=file_id)
-    name = "error"
-    if isinstance(data, dict):
-        dlurl = data.get('download_url')
-        name = data.get('name')
-        name = name.replace(" ","_")
-        name = name + "." + data.get('file_ext')
-        if not name:
-            name = "download"
-        if dlurl:
-            try:
-                response = _open_galaxy_download_url(gi, dlurl)
-            except (HTTPError, URLError) as e:
-                return _galaxy_download_error_response(request, e)
-            # HttpResponse, not StreamingHttpResponse: response.read()
-            # already reads the whole thing into memory, so there's no
-            # actual streaming happening here - and passing bytes
-            # straight to StreamingHttpResponse is broken under Python 3
-            # regardless (iterating a bytes object yields ints, one per
-            # byte, which StreamingHttpResponse then writes out each as
-            # its own chunk - "Hello World" came out as
-            # "721011081081113287111114108100", each byte's decimal
-            # value concatenated, instead of the actual content).
-            stream_response = HttpResponse(response.read())
-            stream_response['Content-Disposition'] = 'attachment; filename=' + name
-        else:
-            stream_response = HttpResponse("No file download URL corresponds to the given dataset id " + file_id)
-
-    else:
-        stream_response = HttpResponse(data)
+    """Allow the user to download a managed Galaxy dataset."""
+    data, payload, error_response = _fetch_managed_dataset_bytes(request, file_id)
+    if error_response is not None:
+        return error_response
+    safe_name = _sanitize_download_filename(data.get('name'), data.get('file_ext'))
+    # HttpResponse, not StreamingHttpResponse: payload is already bytes in
+    # memory, and iterating bytes in Python 3 yields ints rather than chunks.
+    stream_response = HttpResponse(payload, content_type='application/octet-stream')
+    stream_response['Content-Disposition'] = 'attachment; filename="%s"' % safe_name
+    stream_response['X-Content-Type-Options'] = 'nosniff'
     return stream_response
+
 
 @connection_galaxy
 def display_raw(request, file_id):
-    """Display file content to the web browser """
-    stream_response = download_file(request, file_id)
-    del stream_response['Content-Disposition']
+    """Display raw dataset content safely as sandboxed plain text."""
+    _, payload, error_response = _fetch_managed_dataset_bytes(request, file_id)
+    if error_response is not None:
+        return error_response
+    stream_response = HttpResponse(payload, content_type='text/plain; charset=utf-8')
+    stream_response['X-Content-Type-Options'] = 'nosniff'
+    stream_response['Content-Security-Policy'] = "default-src 'none'; sandbox"
     return stream_response
 
 
@@ -217,125 +249,133 @@ def display_raw(request, file_id):
 def display_file(request, file_id):
     """Display file content to the web browser """
     gi = request.galaxy
-    data = gi.datasets.show_dataset(dataset_id=file_id)
-    if isinstance(data, dict):
-        historyid = data.get('history_id')
-        if historyid:
-            if request.headers.get('x-requested-with') == 'XMLHttpRequest':
-                return display_raw(request, file_id)
-            else:
-                return render(request, 'display.html', {'history_id': historyid})
-    return render(request, 'error.html', {'errortitle': 'Error querying galaxy', 'errormessage': data})
+    data = get_managed_dataset(gi, request.galaxy_server, file_id)
+    historyid = data.get('history_id')
+    if request.headers.get('x-requested-with') == 'XMLHttpRequest':
+        return display_raw(request, file_id)
+    return render(request, 'display.html', {'history_id': historyid})
+
 
 @connection_galaxy
 def display_params(request, file_id):
     """Display tool run parameters """
     gi = request.galaxy
-    data = gi.datasets.show_dataset(dataset_id=file_id)
-    if isinstance(data, dict):
-        job_id = data.get('creating_job')
-        if job_id:
-            if request.headers.get('x-requested-with') == 'XMLHttpRequest':
-                job = gi.jobs.show_job(job_id)
-                return JsonResponse(job)
-            else:
-                return render(request, 'display_params.html', {'history_id': data.get('history_id')})
-    return render(request, 'error.html', {'errortitle': 'Error querying galaxy', 'errormessage': data})
+    data = get_managed_dataset(gi, request.galaxy_server, file_id)
+    job_id = data.get('creating_job')
+    if job_id:
+        if request.headers.get('x-requested-with') == 'XMLHttpRequest':
+            job = gi.jobs.show_job(job_id)
+            return JsonResponse(_sanitize_job_params(job))
+        else:
+            return render(request, 'display_params.html', {'history_id': data.get('history_id')})
+    return render(request, 'error.html', {
+        'errortitle': 'Error querying galaxy',
+        'errormessage': 'No job parameters are available for this dataset.',
+    })
+
 
 @connection_galaxy
 def display_msa(request, file_id):
     """Display multiple alignment file content to the web browser """
     gi = request.galaxy
-    data = gi.datasets.show_dataset(dataset_id=file_id)
-    if isinstance(data, dict):
-        historyid = data.get('history_id')
-        if historyid:
-            if request.headers.get('x-requested-with') == 'XMLHttpRequest':
-                return display_raw(request, file_id)
-            else:
-                return render(request, 'msaviz/msa.html', {'history_id': historyid})
-    return render(request, 'error.html', {'errortitle': 'Error querying galaxy', 'errormessage': data})
+    data = get_managed_dataset(gi, request.galaxy_server, file_id)
+    historyid = data.get('history_id')
+    if request.headers.get('x-requested-with') == 'XMLHttpRequest':
+        return display_raw(request, file_id)
+    return render(request, 'msaviz/msa.html', {'history_id': historyid})
 
 
 @connection_galaxy
 def tree_visualization(request, file_id):
 
     gi = request.galaxy
-    data = gi.datasets.show_dataset(dataset_id=file_id)
-    if isinstance(data, dict):
-        dlurl = data.get('download_url')
-        historyid = data.get('history_id')
-        if dlurl and historyid:
-            try:
-                response = _open_galaxy_download_url(gi, dlurl)
-            except (HTTPError, URLError) as e:
-                return _galaxy_download_error_response(request, e)
-            # .decode(): the template embeds this in a JS string literal
-            # via {{ newick_tree|escapejs }} (see treeviz/tree.html) -
-            # passing raw bytes through, Django's template rendering
-            # calls str() on it, which for bytes produces the Python
-            # repr ("b'(A:0.1,B:0.2);\\n'", literal b-quote-backslash-n
-            # and all) instead of the actual tree text, breaking every
-            # tree visualization.
-            return render(request,
-                          template_name='treeviz/tree.html',
-                          context={'newick_tree': response.read().decode('utf-8'),
-                                   'history_id': historyid})
-    return render(request, 'error.html', {'errortitle': 'Error querying galaxy', 'errormessage': data})
+    data = get_managed_dataset(gi, request.galaxy_server, file_id)
+    dlurl = data.get('download_url')
+    historyid = data.get('history_id')
+    if dlurl and historyid:
+        try:
+            response = _open_galaxy_download_url(gi, dlurl)
+        except (HTTPError, URLError) as e:
+            return _galaxy_download_error_response(request, e)
+        try:
+            raw_tree = response.read()
+        finally:
+            response.close()
+        # .decode(): the template embeds this in a JS string literal
+        # via {{ newick_tree|escapejs }} (see treeviz/tree.html).
+        return render(request,
+                      template_name='treeviz/tree.html',
+                      context={'newick_tree': raw_tree.decode('utf-8', errors='replace'),
+                               'history_id': historyid})
+    return render(request, 'error.html', {
+        'errortitle': 'Error querying galaxy',
+        'errormessage': 'No downloadable tree file is available for this dataset.',
+    })
 
 
 @connection_galaxy
 def display_tree_msa(request, tree_id, msa_id):
     """Linked phylogenetic tree + tree-ordered multiple sequence alignment viewer."""
     gi = request.galaxy
-    tree_data = gi.datasets.show_dataset(dataset_id=tree_id)
-    msa_data = gi.datasets.show_dataset(dataset_id=msa_id)
-    if isinstance(tree_data, dict) and isinstance(msa_data, dict):
-        dlurl = tree_data.get('download_url')
-        historyid = tree_data.get('history_id') or msa_data.get('history_id')
-        if dlurl and historyid:
-            try:
-                response = _open_galaxy_download_url(gi, dlurl)
-            except (HTTPError, URLError) as e:
-                return _galaxy_download_error_response(request, e)
-            return render(
-                request,
-                template_name='msaviz/tree_msa.html',
-                context={
-                    'newick_tree': response.read().decode('utf-8'),
-                    'msa_raw_url': reverse('display_raw', kwargs={'file_id': msa_id}),
-                    'tree_id': tree_id,
-                    'msa_id': msa_id,
-                    'tree_name': tree_data.get('name') or 'Phylogenetic tree',
-                    'msa_name': msa_data.get('name') or 'Multiple sequence alignment',
-                    'history_id': historyid,
-                },
-            )
-    return render(request, 'error.html', {'errortitle': 'Error querying galaxy', 'errormessage': tree_data})
+    tree_data = get_managed_dataset(gi, request.galaxy_server, tree_id)
+    msa_data = get_managed_dataset(gi, request.galaxy_server, msa_id)
+    dlurl = tree_data.get('download_url')
+    historyid = tree_data.get('history_id') or msa_data.get('history_id')
+    if dlurl and historyid:
+        try:
+            response = _open_galaxy_download_url(gi, dlurl)
+        except (HTTPError, URLError) as e:
+            return _galaxy_download_error_response(request, e)
+        try:
+            raw_tree = response.read()
+        finally:
+            response.close()
+        return render(
+            request,
+            template_name='msaviz/tree_msa.html',
+            context={
+                'newick_tree': raw_tree.decode('utf-8', errors='replace'),
+                'msa_raw_url': reverse('display_raw', kwargs={'file_id': msa_id}),
+                'tree_id': tree_id,
+                'msa_id': msa_id,
+                'tree_name': tree_data.get('name') or 'Phylogenetic tree',
+                'msa_name': msa_data.get('name') or 'Multiple sequence alignment',
+                'history_id': historyid,
+            },
+        )
+    return render(request, 'error.html', {
+        'errortitle': 'Error querying galaxy',
+        'errormessage': 'No downloadable tree file is available for this dataset.',
+    })
 
 
 @connection_galaxy
 def export_to_itol(request, file_id):
     # retrieve newick from galaxy server
     gi = request.galaxy
-    data = gi.datasets.show_dataset(dataset_id=file_id)
-
-    if isinstance(data, dict):
-        dlurl = data.get('download_url')
-        if dlurl:
-            try:
-                response = _open_galaxy_download_url(gi, dlurl)
-            except (HTTPError, URLError) as e:
-                return _galaxy_download_error_response(request, e)
-            tmpfile = tempfile.NamedTemporaryFile()
-            tmpfile.write(response.read())
+    data = get_managed_dataset(gi, request.galaxy_server, file_id)
+    dlurl = data.get('download_url')
+    if dlurl:
+        try:
+            response = _open_galaxy_download_url(gi, dlurl)
+        except (HTTPError, URLError) as e:
+            return _galaxy_download_error_response(request, e)
+        try:
+            raw_tree = response.read()
+        finally:
+            response.close()
+        with tempfile.NamedTemporaryFile() as tmpfile:
+            tmpfile.write(raw_tree)
             tmpfile.flush()
             # send file to itol server
             url_itol = 'https://itol.embl.de/upload.cgi'
-            payload = {'tname': "", 'tfile': open(tmpfile.name, 'rb'), }
-            r = requests.post(url_itol, files=payload)
+            with open(tmpfile.name, 'rb') as fh:
+                r = requests.post(url_itol, files={'tname': "", 'tfile': fh}, timeout=30)
             return redirect(r.url)
-    return render(request, 'error.html', {'errortitle': 'Error querying galaxy', 'errormessage': data})
+    return render(request, 'error.html', {
+        'errortitle': 'Error querying galaxy',
+        'errormessage': 'No downloadable tree file is available for this dataset.',
+    })
 
 def get_example(request):
     """return example file according to ext_file found """
@@ -366,15 +406,20 @@ def add_file_to_session(request, file_id):
     then redirects to the history detail page
     """
     gi = request.galaxy
-    data = gi.datasets.show_dataset(dataset_id=file_id)
-    if isinstance(data, dict):
-        if not request.session.get('files'):
-            request.session['files']={}
-        fdict = request.session['files']
-        if file_id not in fdict:
-            fdict[file_id]={'id': file_id, 'ext' : data.get('file_ext'), 'history' : data.get('history_id'), 'name': data.get('name')}
-        return redirect('history_detail', history_id=data.get('history_id'))
-    return render(request, 'error.html', {'errortitle': 'Error while adding file to session', 'errormessage': 'File id does not exist'})
+    data = get_managed_dataset(gi, request.galaxy_server, file_id)
+    if not request.session.get('files'):
+        request.session['files'] = {}
+    fdict = request.session['files']
+    if file_id not in fdict:
+        fdict[file_id] = {
+            'id': file_id,
+            'ext': data.get('file_ext'),
+            'history': data.get('history_id'),
+            'name': data.get('name'),
+        }
+        request.session.modified = True
+    return redirect('history_detail', history_id=data.get('history_id'))
+
 
 @connection_galaxy
 def remove_file_from_session(request, file_id):
@@ -382,15 +427,14 @@ def remove_file_from_session(request, file_id):
     Remove a Galaxy result file from the session
     """
     gi = request.galaxy
-    data = gi.datasets.show_dataset(dataset_id=file_id)
-    if isinstance(data, dict):
-        if not request.session.get('files'):
-            request.session['files'] = {}
-        fdict = request.session['files']
-        if file_id in fdict:
-            del fdict[file_id]
-        return redirect('history_detail', history_id=data.get('history_id'))
-    return render(request, 'error.html', {'errortitle': 'Error while remove file from session', 'errormessage': 'File id does not exist'})
+    data = get_managed_dataset(gi, request.galaxy_server, file_id)
+    if not request.session.get('files'):
+        request.session['files'] = {}
+    fdict = request.session['files']
+    if file_id in fdict:
+        del fdict[file_id]
+        request.session.modified = True
+    return redirect('history_detail', history_id=data.get('history_id'))
 
 
 def _fetcher_rate_limited_response(request):
