@@ -153,12 +153,13 @@ The app works without one, but to actually run analyses it needs a Galaxy
 server linked (with NGPhylogeny's tools/workflows installed - see the
 [NGPhylogeny_fr_galaxytools](https://github.com/C3BI-pasteur-fr/ngphylogeny-galaxy)
 repo, which has its own `docker compose up` deployment). Point this stack at
-one by setting `NGPHYLO_GALAXY_URL` and `NGPHYLO_GALAXY_KEY` (a Galaxy admin
-API key) before starting it:
+one by setting `NGPHYLO_GALAXY_URL` and `NGPHYLO_GALAXY_KEY` (use a
+dedicated, unprivileged Galaxy service-account API key in production rather
+than a Galaxy admin key) before starting it:
 
 ```
 NGPHYLO_GALAXY_URL=http://host.docker.internal:8080 \
-NGPHYLO_GALAXY_KEY=<galaxy admin api key> \
+NGPHYLO_GALAXY_KEY=<galaxy api key> \
 docker compose up -d
 ```
 
@@ -235,11 +236,39 @@ workflow/tool submissions, and BLAST searches. Combined with cache-backed
 per-IP rate limits and active-job concurrency caps in `utils/ratelimit.py`
 (`NGPHYLO_RATE_LIMITS_ENABLED`, `NGPHYLO_LOGIN_MAX_FAILURES`,
 `NGPHYLO_MAX_CONCURRENT_JOBS_PER_IP`, `NGPHYLO_MAX_SUBMISSIONS_PER_HOUR`,
-`NGPHYLO_FETCHER_RATE_LIMIT_PER_MIN`). It's the number of leading hex-zero
-digits a solution's SHA-256 hash must have; each extra digit multiplies the
-browser's expected search by 16x. Defaults to `5` (~1e6 expected
-attempts, measured at well under a second up to a few seconds in a real
-browser - see that module's docstring for how this was calibrated).
+`NGPHYLO_FETCHER_RATE_LIMIT_PER_MIN`, stored in the isolated `security`
+Redis DB 1 when `NGPHYLO_REDIS_URL` is configured). It's the number of
+leading hex-zero digits a solution's SHA-256 hash must have; each extra
+digit multiplies the browser's expected search by 16x. Defaults to `5`
+(~1e6 expected attempts, measured at well under a second up to a few
+seconds in a real browser - see that module's docstring for how this was
+calibrated).
+
+## Security & production configuration
+
+When running under `NGPhylogeny_fr.settings.prod`:
+- **`NGPHYLO_SECRET_KEY`** is **required** (fails closed with
+  `ImproperlyConfigured` if missing, `< 32` characters, or equal to the dev
+  default).
+- **`ALLOWED_HOSTS`** is restricted to `NGPHYLO_ALLOWED_HOSTS` (comma-separated)
+  plus `NGPHYLO_HTTPS_HOST` and `NGPHYLO_POD_IP` (never `['*']`).
+- **`NGPHYLO_TRUSTED_PROXY_COUNT`** controls right-hand `X-Forwarded-For`
+  parsing in `utils/ip.py` (defaults to `1` for a single NGINX/Caddy reverse
+  proxy; set to `0` if exposed directly without a proxy).
+- **`NGPHYLO_HSTS_SECONDS`** sets `SECURE_HSTS_SECONDS` when
+  `NGPHYLO_HTTPS_HOST` is configured (defaults to `31536000`).
+- **`NGPHYLO_CSP_POLICY`** overrides the baseline `Content-Security-Policy`
+  attached by `SecurityHeadersMiddleware` (individual views like
+  `/data/displayraw/<id>` enforce a stricter `default-src 'none'; sandbox`
+  policy).
+- **`NGPHYLO_REDIS_PASSWORD`** (or `REDIS_PASSWORD` in GitLab CI/CD) enables
+  Redis `--requirepass` authentication and automatic Celery/cache auth.
+- **Non-root container & least-privilege K8s manifests**: `Dockerfile` runs
+  as user `ngphylo` (`uid/gid 1000`), `manifest.yaml` sets `runAsNonRoot`
+  with dropped capabilities and scopes secrets per workload, and
+  `manifest_datastores.yaml` restricts Postgres/Redis ingress via
+  `NetworkPolicy` (requiring `"networkpolicies"` in
+  `k8s-rbac-gitlab-runner.yaml`).
 
 ## Email: job-completion notices and the daily report
 
@@ -339,7 +368,8 @@ services:
     environment: *prod-env
     restart: unless-stopped
     command: ["uwsgi", "--http", ":8000", "--module", "NGPhylogeny_fr.wsgi", "--master",
-              "--processes", "8", "--threads", "2", "--harakiri", "120", "--die-on-term"]
+              "--processes", "8", "--threads", "2", "--harakiri", "120",
+              "--limit-post", "53477376", "--die-on-term"]
     ports: !override
       - "127.0.0.1:8000:8000"
   caddy:
@@ -412,7 +442,7 @@ Galaxy server (the Pasteur Galaxy server, for this deployment), same as
 every other deployment path in this repo.
 
 `deploy-dev` is live and confirmed working end to end against
-`ngphylogenyfr-dev` on the Python 3.13 / Django 6.1.3 stack (both OneClick
+`ngphylogenyfr-dev` on the Python 3.13 / Django 6.1.4 stack (both OneClick
 workflows and Pasteur BLAST runs have been submitted and completed there).
 `deploy-prod` serves `ngphylogeny.fr` from `ngphylogenyfr-prod`, runs from
 `master`, and only starts when triggered by hand from the pipeline page.
@@ -431,8 +461,10 @@ runs with `--die-on-term`, so a rollout stops the old pod straight away
 rather than waiting out the 30s grace period.
 
 Uploads are capped at 50 MiB (`NGPHYLO_MAX_UPLOAD_MB` in
-`settings/base.py`). Django enforces this, and `proxy-body-size` in
-`manifest.yaml` should be kept in step with it as a backstop.
+`settings/base.py`). Django enforces this on both `Content-Length`
+(`UploadSizeLimitMiddleware`) and streamed/chunked bodies
+(`MaxSizeUploadHandler`), while uWSGI (`--limit-post`) and Ingress
+`proxy-body-size` in `manifest.yaml` act as outer backstops.
 
 If Galaxy is unreachable, pages that need it return a 503 "Galaxy
 unavailable" page, and background polling pauses for 90s at a time. No

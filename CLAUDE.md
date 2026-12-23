@@ -5449,3 +5449,73 @@ All additions keep **zero DB schema migrations** and **zero external JS/CSS CDNs
     instead of showing model defaults (`swissprot`/`blastp`) while `Pending`
     (`8543f5a`).
   - Test suite at `372 / 372` passing (`flake8` clean).
+
+### Security hardening & Django 6.1.4 upgrade (2026-12-23, `006d10c`..`eba6215`)
+
+Summary of current security invariants to preserve in future changes:
+
+- **Dataset & job access scoping (`workspace/access.py`)**:
+  - `is_managed_history()` and `get_managed_dataset()` restrict `/data/*`,
+    `GalaxyErrorView`, `get_dataset_toolprovenance`, and `get_dataset_citations*`
+    to non-deleted `WorkspaceHistory` rows on the active `Server`.
+  - `display_raw` serves `text/plain; charset=utf-8` with
+    `X-Content-Type-Options: nosniff` and `Content-Security-Policy: default-src 'none'; sandbox`;
+    `download_file` forces `application/octet-stream` with a sanitized quoted
+    `Content-Disposition` filename; `display_params` allowlists safe job fields
+    via `_sanitize_job_params()`.
+  - `templates/display.html`, `templates/display_params.html`, and
+    `templates/tools/tool_form.html` build dynamic DOM nodes with `.text()`/`.val()`.
+- **Ownership, CSRF & input validation**:
+  - `can_modify_history()` / `can_modify_blastrun()` enforce session, account,
+    or staff ownership on Workspace delete/rename/email (`WorkspaceHistoryOwnerMixin`,
+    `WorkspaceChangeEmailForm`, with `w.history_info['id']` fallback) and BLAST
+    run/subject/sequence deletion.
+  - Mutating actions (BLAST delete/prune, `RerunWorkflow`, `add_file_to_session`,
+    `remove_file_from_session`, `export_to_itol`) are POST-only with CSRF tokens;
+    `export_to_itol` validates redirect targets against `ALLOWED_ITOL_HOSTS`
+    (`itol.embl.de`, `www.itol.embl.de`) and `.history-table .icon-btn` resets
+    native `<button>` borders/padding (`assets/css/custom.css`).
+  - `utils/ip.py` resolves client IPs from the right-hand side of
+    `X-Forwarded-For` using `NGPHYLO_TRUSTED_PROXY_COUNT` (default `1`) and
+    validates via `ipaddress.ip_address()`; `WorkspaceHistory.source_ip` uses
+    `max_length=45` for IPv6.
+  - `ToolForm` initializes fresh per-instance dicts; `tools/views.py` scopes to
+    `visible=True, galaxy_server__current=True` and reads `cleaned_data`;
+    session `galaxyfile` inputs are validated and measured via
+    `measure_managed_galaxy_dataset()` across tools, OneClick, and Advanced
+    workflows; BLAST server/program/DB allowlists are enforced in `blast/forms.py`
+    and `blast/tasks.py` before opening a Galaxy connection; `workflows_alacarte_build`
+    validates visible `wmake`-flagged tool PKs and UUID `blast` params;
+    `AccountDeleteView` requires current-password confirmation and detaches all
+    user-owned histories before `user.delete()`.
+- **Production settings, headers & resource bounds**:
+  - `NGPhylogeny_fr/settings/prod.py` fails closed on missing/short/default
+    `NGPHYLO_SECRET_KEY`, restricts `ALLOWED_HOSTS` to `NGPHYLO_ALLOWED_HOSTS`
+    + `NGPHYLO_HTTPS_HOST` + `NGPHYLO_POD_IP`, and enables HSTS when
+    `NGPHYLO_HTTPS_HOST` is set.
+  - `SecurityHeadersMiddleware` applies `NGPHYLO_CSP_POLICY` without
+    overriding stricter per-view CSP headers; BibTeX citations (`tools/models.py`),
+    `step.annotation` (`workflows_form.html`), and the `|markdown` template filter
+    (`markdown_extras.py`) escape untrusted HTML.
+  - Streaming uploads are bounded by `MaxSizeUploadHandler`
+    (`NGPhylogeny_fr/uploadhandlers.py`), `UploadSizeLimitMiddleware` (`413`),
+    and uWSGI `--limit-post`; `data/seqfetch.py` enforces deadline/count/byte
+    limits; `export_all_zip()` uses a bounded `SpooledTemporaryFile`; rate-limit
+    and PoW state use `CACHES['security']` (Redis DB 1 when `NGPHYLO_REDIS_URL`
+    is set).
+- **Container & Kubernetes hardening**:
+  - `Dockerfile` and `manifest.yaml` run as non-root (`uid/gid 1000`) with
+    dropped capabilities, `Host` headers on `/status` probes, and least-privilege
+    secrets per workload (`NGPHYLO_ADMIN_*` on `init` only; no Galaxy/SMTP
+    secrets on `celery-beat`); `importworkflows` uses `x-api-key` headers,
+    `GalaxyUser.__str__()` omits `api_key`, and `addgalaxykey` reads
+    `NGPHYLO_GALAXY_KEY` from env.
+  - `manifest_datastores.yaml` supports optional `REDIS_PASSWORD` auth
+    (`redis-credentials` Secret, explicit `envsubst` var allowlist in
+    `.gitlab-ci.yml`) and Postgres/Redis `NetworkPolicy` isolation (with
+    `"networkpolicies"` in `k8s-rbac-gitlab-runner.yaml`).
+- **Django 6.1.4 & tests**:
+  - Bumped `Django==6.1.3` → `6.1.4` in `requirements.txt`, deflaked
+    `PasswordResetFlowTest.test_requesting_a_reset_emails_a_working_link`
+    across 1-second token boundaries, and removed unused `assets/biojs/msa.min.gz.js`.
+  - `445/445` tests passing in GitLab CI (`flake8` clean).
