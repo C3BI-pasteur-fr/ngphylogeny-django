@@ -270,6 +270,7 @@ class PasswordResetFlowTest(TestCase):
             password='old-genuinely-strong9')
 
     def test_requesting_a_reset_emails_a_working_link(self):
+        import re
         from utils.powcaptcha import make_pow_proof
         payload = {'email': 'dave@example.org'}
         payload.update(make_pow_proof(difficulty=1))
@@ -277,10 +278,14 @@ class PasswordResetFlowTest(TestCase):
         self.assertRedirects(response, reverse('password_reset_done'))
         self.assertEqual(len(mail.outbox), 1)
         self.assertIn('dave@example.org', mail.outbox[0].to)
-        self.assertIn(reverse('password_reset_confirm', kwargs={
-            'uidb64': urlsafe_base64_encode(force_bytes(self.user.pk)),
-            'token': default_token_generator.make_token(self.user),
-        }), mail.outbox[0].body)
+        uidb64 = urlsafe_base64_encode(force_bytes(self.user.pk))
+        match = re.search(
+            r'/account/reset/%s/([A-Za-z0-9_-]+-[A-Za-z0-9]+)/' % re.escape(uidb64),
+            mail.outbox[0].body,
+        )
+        self.assertIsNotNone(match, mail.outbox[0].body)
+        self.assertTrue(
+            default_token_generator.check_token(self.user, match.group(1)))
 
     def test_unknown_email_does_not_error_or_reveal_anything(self):
         # Standard Django behavior, still worth pinning down given this
