@@ -215,11 +215,6 @@ def launch_pasteur_blast(blastrunid, sequence, prog, db, evalue, coverage, maxse
         fasta_io = StringIO(sequence)
         records = list(SeqIO.parse(fasta_io, "fasta"))
         if len(records) == 1:
-            galaxycon = galaxy_connection()
-            galaxycon.nocache = True
-            history = galaxycon.histories.create_history(name="BlastXplorer")
-            
-            b.history = history.get("id")
             b.query_id = biofile.cleanseqname(records[0].id)
             b.query_seq = records[0].seq
             b.query_length = len(records[0].seq)
@@ -228,15 +223,17 @@ def launch_pasteur_blast(blastrunid, sequence, prog, db, evalue, coverage, maxse
             b.database = db
             b.blastprog = prog
             b.maxseqs = maxseqs
-            b.status = BlastRun.PENDING
-            b.save()
 
+            pasteur_cfg = settings.BLASTS.get(BlastRun.PASTEUR, {})
             blast_type = BlastRun.blast_type(BlastRun.PASTEUR, prog)
             blast_inputtype = BlastRun.blast_inputtype(BlastRun.PASTEUR, prog)
             allowed_dbs = BlastRun.blast_dbs(BlastRun.PASTEUR, prog)
-            
-            # We check alphabet of given sequence
-            if blast_type is None or db not in allowed_dbs:
+
+            # Validate server activation, program/database allowlist, and alphabet
+            # before opening a Galaxy connection or creating a Galaxy history.
+            if (not pasteur_cfg.get('activated', False)
+                    or blast_type is None
+                    or db not in allowed_dbs):
                 b.status = BlastRun.ERROR
                 b.message = "Invalid or disabled Pasteur BLAST program/database."
             elif ((blast_inputtype == "nt" and not biofile.check_nt(b.query_seq)) or
@@ -245,6 +242,13 @@ def launch_pasteur_blast(blastrunid, sequence, prog, db, evalue, coverage, maxse
                 b.message = "The given sequence has the wrong alphabet. Program %s expects %s sequence" % (
                     blast_type, blast_inputtype)
             else:
+                galaxycon = galaxy_connection()
+                galaxycon.nocache = True
+                history = galaxycon.histories.create_history(name="BlastXplorer")
+                b.history = history.get("id")
+                b.status = BlastRun.PENDING
+                b.save()
+
                 # mode='w': sequence is a plain str (the pasted/uploaded
                 # FASTA text) - NamedTemporaryFile() defaults to binary
                 # mode, which raises "a bytes-like object is required, not

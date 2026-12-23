@@ -682,6 +682,10 @@ class WorkspaceHistoryObjectMixin(SingleObjectMixin):
         # NoReverseMatch on a missing id.
         w.history_info = _parse_history_json(
             w.history_info_json, {'id': hist_id})
+        if not isinstance(w.history_info, dict):
+            w.history_info = {'id': hist_id}
+        elif not w.history_info.get('id'):
+            w.history_info['id'] = hist_id
         return w
 
     def get_context_data(self, **kwargs):

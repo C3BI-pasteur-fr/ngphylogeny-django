@@ -418,7 +418,7 @@ def export_to_itol(request, file_id):
                 return render(request, 'error.html', {
                     'errortitle': 'Error exporting to iTOL',
                     'errormessage': 'Unexpected redirect received from iTOL.',
-                })
+                }, status=502)
             return redirect(r.url)
     return render(request, 'error.html', {
         'errortitle': 'Error querying galaxy',

@@ -310,10 +310,10 @@ class BuildRedisUrlTest(TestCase):
     def test_injects_password_and_switches_db(self):
         from NGPhylogeny_fr.settings.base import _build_redis_url
         self.assertEqual(
-            _build_redis_url('redis://redis:6379/0', password='s3cr@t/pw', db=1),
+            _build_redis_url('redis://redis:6379/0', password='s3cr@t/pw', db_override=1),
             'redis://:s3cr%40t%2Fpw@redis:6379/1',
         )
         self.assertEqual(
-            _build_redis_url('redis://redis:6379/0', password='', db=1),
+            _build_redis_url('redis://redis:6379/0', password='', db_override=1),
             'redis://redis:6379/1',
         )

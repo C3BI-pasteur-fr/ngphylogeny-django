@@ -777,15 +777,16 @@ class BlastSecurityValidationTest(TestCase):
         mock_gc.assert_not_called()
 
     def test_delete_blast_sequences_returns_403_for_non_owner(self):
+        from django.urls import reverse
         run = BlastRun.objects.create(
             query_id='q1', query_seq='ACGT', status=BlastRun.FINISHED)
         subj = BlastSubject.objects.create(
             subject_id='s1', subject_seq='ACGT', subject_fullseq='ACGT',
             blastrun=run)
-        resp = self.client.post('/blast/deletesequences/', {
-            'run': str(run.id),
-            'sequences': str(subj.id),
-        })
+        resp = self.client.post(
+            reverse('blast_delete_seqs', kwargs={'pk': run.id}),
+            {'todelete': [str(subj.id)]},
+        )
         self.assertEqual(resp.status_code, 403)
         self.assertTrue(BlastSubject.objects.filter(pk=subj.pk).exists())
 

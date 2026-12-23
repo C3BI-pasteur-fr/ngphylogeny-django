@@ -690,7 +690,9 @@ class WorkflowAdvancedSubmitCleanupTest(TestCase):
     def _reject_form(self, view, request):
         view.check_form_validity = Mock(return_value=False)
         view.get = Mock(return_value=HttpResponse())
-        view.post(request)
+        with patch('workflows.views.wkadvanced.measure_managed_galaxy_dataset',
+                   return_value=(4, 10, False)):
+            view.post(request)
         view.get.assert_called_once()
 
     def test_rejected_form_keeps_the_users_own_workflow(self):

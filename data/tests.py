@@ -1221,14 +1221,14 @@ class DataSecurityHardeningTest(TestCase):
         fake_dl = Mock()
         fake_dl.read.return_value = b'(A:0.1,B:0.2);'
 
-        evil_resp = Mock(status_code=200, text='SUCCESS: https://evil.example.com/phish')
+        evil_resp = Mock(status_code=200, url='https://evil.example.com/phish')
         with patch('bioblend.galaxy.datasets.DatasetClient.show_dataset', return_value=ds), \
              patch('data.views.urlopen', return_value=fake_dl), \
              patch('data.views.requests.post', return_value=evil_resp):
             resp = self.client.post(reverse('export_to_itol', kwargs={'file_id': 't1'}))
         self.assertEqual(resp.status_code, 502)
 
-        ok_resp = Mock(status_code=200, text='SUCCESS: https://itol.embl.de/tree/12345')
+        ok_resp = Mock(status_code=200, url='https://itol.embl.de/tree/12345')
         with patch('bioblend.galaxy.datasets.DatasetClient.show_dataset', return_value=ds), \
              patch('data.views.urlopen', return_value=fake_dl), \
              patch('data.views.requests.post', return_value=ok_resp):
