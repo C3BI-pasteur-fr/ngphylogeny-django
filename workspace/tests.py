@@ -3199,7 +3199,7 @@ class WorkspaceSecurityHardeningTest(TestCase):
                 403)
 
             # DeleteAllHistories must skip Alice's account-owned history but delete Bob's anonymous one.
-            del_all = self.client.post(reverse('histories_delete'), {'yes': ''})
+            del_all = self.client.post(reverse('history_delete_all'), {'yes': ''})
             self.assertRedirects(del_all, reverse('previous_analyses'), fetch_redirect_response=False)
 
         alice_h.refresh_from_db()
@@ -3238,7 +3238,7 @@ class WorkspaceSecurityHardeningTest(TestCase):
             self.client.get(reverse('history_download_all', kwargs={'history_id': 'purged-hist'})).status_code,
             404)
         self.assertEqual(
-            self.client.get(reverse('history_export_rocrate', kwargs={'history_id': 'purged-hist'})).status_code,
+            self.client.get(reverse('history_rocrate', kwargs={'history_id': 'purged-hist'})).status_code,
             404)
 
     def test_history_detail_returns_404_for_missing_history(self):
