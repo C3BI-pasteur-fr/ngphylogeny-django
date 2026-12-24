@@ -3,6 +3,7 @@ from __future__ import unicode_literals
 import ast
 import json
 import logging
+import re
 import tempfile
 
 import requests
@@ -11,6 +12,7 @@ from django.urls import reverse, reverse_lazy
 from django.forms import ValidationError
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import render, get_object_or_404, redirect
+from django.views.decorators.http import require_POST
 from django.views.generic import DetailView, ListView
 from bioblend.galaxyclient import ConnectionError
 from django.db.utils import OperationalError
@@ -368,6 +370,10 @@ def tool_exec_view(request, pk, store_output=None):
     return render(request, 'tools/tool_form.html', context)
 
 
+_GALAXY_TOOL_ID_RE = re.compile(r'^[A-Za-z0-9][A-Za-z0-9._+/:-]{0,249}$')
+
+
+@require_POST
 @connection_galaxy
 def get_tool_name(request):
     """
@@ -375,47 +381,50 @@ def get_tool_name(request):
     """
     context = dict()
 
-    if request.POST:
-        toolid = request.POST.get('tool_id')
+    toolid = (request.POST.get('tool_id') or '').strip()
+    if toolid:
+        if '..' in toolid or not _GALAXY_TOOL_ID_RE.match(toolid):
+            return HttpResponse(
+                json.dumps({'error': 'Invalid tool_id'}),
+                content_type='application/json', status=400)
 
-        if toolid:
-            # This app already mirrors every tool it actually runs
-            # locally (Tool, keyed by galaxy_server+id_galaxy - see
-            # CLAUDE.md's "App responsibilities") - a local lookup avoids
-            # a Galaxy API round trip (and a dependency on Galaxy being
-            # reachable at all) for a tool that's almost always already
-            # known here, since NGPhylogeny only ever submits its own
-            # preconfigured/imported workflows. Falls back to Galaxy only
-            # for a tool this app doesn't know about yet.
-            local_tool = Tool.objects.filter(
-                galaxy_server=request.galaxy_server, id_galaxy=toolid).first()
-            if local_tool:
-                context.update({'tool_id': toolid, 'name': local_tool.name})
-                return HttpResponse(json.dumps(context), content_type='application/json')
+        # This app already mirrors every tool it actually runs
+        # locally (Tool, keyed by galaxy_server+id_galaxy - see
+        # CLAUDE.md's "App responsibilities") - a local lookup avoids
+        # a Galaxy API round trip (and a dependency on Galaxy being
+        # reachable at all) for a tool that's almost always already
+        # known here, since NGPhylogeny only ever submits its own
+        # preconfigured/imported workflows. Falls back to Galaxy only
+        # for a tool this app doesn't know about yet.
+        local_tool = Tool.objects.filter(
+            galaxy_server=request.galaxy_server, id_galaxy=toolid).first()
+        if local_tool:
+            context.update({'tool_id': toolid, 'name': local_tool.name})
+            return HttpResponse(json.dumps(context), content_type='application/json')
 
-            gi = request.galaxy
-            try:
-                # get_tools(tool_id=...) was removed from bioblend (its
-                # signature still accepts the kwarg, but the
-                # implementation now just raises ValueError telling you
-                # to use this instead) - show_tool() is the direct
-                # replacement and returns a single dict, not a list.
-                tool = gi.tools.show_tool(tool_id=toolid)
-                context.update({'tool_id': toolid, 'name': tool.get('name')})
-            except (ConnectionError, requests.exceptions.RequestException):
-                # Same transient-Galaxy-failure reasoning as
-                # workspace.views.get_dataset_toolprovenance (including
-                # why both exception types are caught, not just
-                # bioblend's own ConnectionError) - this endpoint is now
-                # polled frequently too (once per tool group, every 10s -
-                # see the history detail page's step chain/table), so a
-                # single hiccup shouldn't turn into an unhandled Django
-                # 500 on every failed poll. The caller
-                # already keeps its placeholder text if no 'name' comes
-                # back (see history_contents_refreshable.html).
-                return HttpResponse(
-                    json.dumps({'tool_id': toolid}),
-                    content_type='application/json', status=502)
+        gi = request.galaxy
+        try:
+            # get_tools(tool_id=...) was removed from bioblend (its
+            # signature still accepts the kwarg, but the
+            # implementation now just raises ValueError telling you
+            # to use this instead) - show_tool() is the direct
+            # replacement and returns a single dict, not a list.
+            tool = gi.tools.show_tool(tool_id=toolid)
+            context.update({'tool_id': toolid, 'name': tool.get('name')})
+        except (ConnectionError, requests.exceptions.RequestException):
+            # Same transient-Galaxy-failure reasoning as
+            # workspace.views.get_dataset_toolprovenance (including
+            # why both exception types are caught, not just
+            # bioblend's own ConnectionError) - this endpoint is now
+            # polled frequently too (once per tool group, every 10s -
+            # see the history detail page's step chain/table), so a
+            # single hiccup shouldn't turn into an unhandled Django
+            # 500 on every failed poll. The caller
+            # already keeps its placeholder text if no 'name' comes
+            # back (see history_contents_refreshable.html).
+            return HttpResponse(
+                json.dumps({'tool_id': toolid}),
+                content_type='application/json', status=502)
 
     return HttpResponse(json.dumps(context), content_type='application/json')
 

@@ -1,4 +1,5 @@
 import logging
+import uuid
 
 from django.urls import reverse_lazy
 from django.http import HttpResponse, HttpResponseRedirect
@@ -13,7 +14,7 @@ from django.db.models import Q
 from data.views import UploadView, measure_managed_galaxy_dataset
 from galaxy.decorator import connection_galaxy
 from workflows.models import Workflow, WorkflowStepInformation
-from workspace.views import create_history
+from workspace.views import create_history, delete_history
 from tools.models import Tool
 from blast.models import BlastRun
 from workspace.tasks import initializeworkspacejob
@@ -147,7 +148,18 @@ class WorkflowFormView(UploadView, DetailView):
         elif pasted_text:
             nseq, length, seqaa = biofile.valid_fasta(StringIO(str(pasted_text)))
         elif blast_run != '--':
-            b = BlastRun.objects.get(pk=blast_run)
+            b = None
+            try:
+                uuid.UUID(str(blast_run))
+                b = BlastRun.objects.filter(
+                    pk=blast_run, deleted=False, status=BlastRun.FINISHED
+                ).first()
+            except (ValueError, TypeError):
+                b = None
+            if b is None:
+                form.add_error('input_file', "Selected BLAST run is not available.")
+                workflow.delete_from_galaxy(gi)
+                return self.form_invalid(form)
             nseq, length, seqaa = biofile.valid_fasta(StringIO(str(b.to_fasta())))
         elif galaxy_file != "--":
             if galaxy_file not in (self.request.session.get('files') or {}):
@@ -232,6 +244,7 @@ class WorkflowFormView(UploadView, DetailView):
             )
         except Exception as galaxy_exception:
             workflow.delete_from_galaxy(gi)
+            delete_history(self.request, wksph.history)
             raise galaxy_exception
         #finally:
         #    workflow.delete(gi)

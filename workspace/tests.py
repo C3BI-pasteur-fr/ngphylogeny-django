@@ -3159,4 +3159,91 @@ class WorkspaceSecurityHardeningTest(TestCase):
         from workspace.views import ngphylo_citation
         self.assertIn('rel="noopener noreferrer"', ngphylo_citation())
 
+    def test_shared_permalink_cannot_delete_or_modify_account_owned_history(self):
+        alice = User.objects.create_user('alice-owner', 'alice@example.org', 'pw123456789')
+        bob = User.objects.create_user('bob-viewer', 'bob@example.org', 'pw123456789')
+        anon_user = GalaxyUser.objects.get(galaxy_server=self.server, anonymous=True).user
+
+        alice_h = WorkspaceHistory.objects.create(
+            history='alice-hist', name='Alice Private', email='alice@example.org',
+            galaxy_server=self.server, user=alice, deleted=False)
+        bob_anon_h = WorkspaceHistory.objects.create(
+            history='bob-anon-hist', name='Bob Anon', email='',
+            galaxy_server=self.server, user=anon_user, deleted=False)
+
+        # Bob starts with his own anonymous history in session, then opens Alice's permalink.
+        self.client.login(username='bob-viewer', password='pw123456789')
+        session = self.client.session
+        session['histories'] = ['bob-anon-hist']
+        session.save()
+
+        token = signing.dumps(['alice-hist'], salt=PERMALINK_SALT)
+        perm_resp = self.client.get(reverse('workspace_permalink', kwargs={'token': token}))
+        self.assertEqual(perm_resp.status_code, 302)
+
+        with patch('workspace.views.updateworkspacestatus.delay'), \
+             patch('workspace.views.deletegalaxyhistory.delay') as mock_del:
+            self.assertEqual(
+                self.client.post(
+                    reverse('history_delete', kwargs={'history_id': 'alice-hist'})).status_code,
+                403)
+            self.assertEqual(
+                self.client.post(
+                    reverse('history_rename', kwargs={'history_id': 'alice-hist'}),
+                    {'name': 'Hijacked'}).status_code,
+                403)
+            self.assertEqual(
+                self.client.post(
+                    reverse('change_email', kwargs={'history_id': 'alice-hist'}),
+                    {'email': 'bob@example.org'}).status_code,
+                403)
+
+            # DeleteAllHistories must skip Alice's account-owned history but delete Bob's anonymous one.
+            del_all = self.client.post(reverse('histories_delete'), {'yes': ''})
+            self.assertRedirects(del_all, reverse('previous_analyses'), fetch_redirect_response=False)
+
+        alice_h.refresh_from_db()
+        bob_anon_h.refresh_from_db()
+        self.assertFalse(alice_h.deleted)
+        self.assertEqual(alice_h.name, 'Alice Private')
+        self.assertTrue(bob_anon_h.deleted)
+        mock_del.assert_called_once_with('bob-anon-hist')
+
+    def test_get_dataset_toolprovenance_requires_post_and_validates_dataset_id(self):
+        WorkspaceHistory.objects.create(
+            history='prov-hist', name='Prov', email='',
+            galaxy_server=self.server, deleted=False,
+            history_content_json=json.dumps([{'id': 'ds_valid_1', 'hid': 1}]),
+        )
+        url = reverse('get_dataset_tool', kwargs={'history_id': 'prov-hist'})
+        self.assertEqual(self.client.get(url).status_code, 405)
+
+        with patch('bioblend.galaxy.histories.HistoryClient.show_dataset_provenance') as mock_prov:
+            bad = self.client.post(url, {'dataset_id': '../other'})
+            self.assertEqual(bad.status_code, 400)
+            missing = self.client.post(url, {'dataset_id': 'ds_not_in_history'})
+            self.assertEqual(missing.status_code, 404)
+            mock_prov.assert_not_called()
+
+            mock_prov.return_value = {'tool_id': 'mafft'}
+            ok = self.client.post(url, {'dataset_id': 'ds_valid_1'})
+            self.assertEqual(ok.status_code, 200)
+            self.assertEqual(ok.json(), {'tool_id': 'mafft', 'dataset_id': 'ds_valid_1'})
+
+    def test_export_all_zip_and_rocrate_reject_deleted_histories(self):
+        WorkspaceHistory.objects.create(
+            history='purged-hist', name='Purged', email='',
+            galaxy_server=self.server, deleted=True)
+        self.assertEqual(
+            self.client.get(reverse('history_download_all', kwargs={'history_id': 'purged-hist'})).status_code,
+            404)
+        self.assertEqual(
+            self.client.get(reverse('history_export_rocrate', kwargs={'history_id': 'purged-hist'})).status_code,
+            404)
+
+    def test_history_detail_returns_404_for_missing_history(self):
+        resp = self.client.get(
+            reverse('history_detail', kwargs={'history_id': 'nonexistent-history-id'}))
+        self.assertEqual(resp.status_code, 404)
+
 

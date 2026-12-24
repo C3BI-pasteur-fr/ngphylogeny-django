@@ -204,9 +204,11 @@
                 <span class="badge text-bg-light border text-muted fw-normal">Select clades/tips to prune</span>
                 <span id="blast-tree-filter-badge" class="badge text-bg-danger-subtle border border-danger-subtle text-danger fw-normal" style="display:none;"></span>
             </div>
+            {% if can_modify_blastrun %}
             <button type="button" class="btn btn-outline-danger btn-sm" id="submit">
                 <i class="bi bi-scissors"></i> Delete selected sequences
             </button>
+            {% endif %}
         </div>
         {% include "include/tree_viewer_toolbar.html" with tv_compact=True tv_toolbar_id="blast-tree-toolbar" tv_font_size=11 tv_width=800 tv_width_max=2400 tv_height=500 tv_height_min=200 tv_height_max=2400 tv_height_step=20 %}
         <div class="card-body">
@@ -235,7 +237,7 @@
                 <span>Matched sequences</span>
                 <span id="blast-hits-count-badge" class="badge text-bg-secondary fw-normal">{{ hit_rows|length }} hit{{ hit_rows|length|pluralize }}</span>
             </div>
-            {% if hit_rows %}
+            {% if hit_rows and can_modify_blastrun %}
             <button type="button" id="blast-prune-filtered" class="btn btn-outline-danger btn-sm" disabled>
                 <i class="bi bi-funnel"></i> Prune filtered-out (<span id="blast-filtered-out-count">0</span>)
             </button>
@@ -300,12 +302,14 @@
                             {{ row.full_length }} {% if object.is_prot %}aa{% else %}bp{% endif %}
                         </span>
                     </div>
+                    {% if can_modify_blastrun %}
                     <form method="post" action="{% url 'blast_subject_delete' row.subject.id %}" class="d-inline flex-shrink-0">
                         {% csrf_token %}
                         <button type="submit" class="btn btn-outline-danger btn-sm blast-hit-del">
                             <i class="bi bi-x-lg"></i> Remove
                         </button>
                     </form>
+                    {% endif %}
                 </div>
                 <textarea class="form-control blast-seq-box" rows="2" readonly>{{ row.subject.fullsequence }}</textarea>
             </div>
@@ -359,9 +363,11 @@
           });
 
           countBadge.textContent = shown + ' / ' + items.length + ' hits';
-          outCountEl.textContent = String(hiddenIds.length);
-          pruneBtn.disabled = hiddenIds.length === 0;
-          pruneBtn.dataset.hiddenIds = JSON.stringify(hiddenIds);
+          if (outCountEl) outCountEl.textContent = String(hiddenIds.length);
+          if (pruneBtn) {
+            pruneBtn.disabled = hiddenIds.length === 0;
+            pruneBtn.dataset.hiddenIds = JSON.stringify(hiddenIds);
+          }
 
           // Live sync filtered-out hits onto the quick NJ tree
           var outMap = {};
@@ -410,25 +416,27 @@
           sortEl.value = 'default';
           applyFilters();
         });
-        pruneBtn.addEventListener('click', function () {
-          var toDelete = [];
-          try { toDelete = JSON.parse(pruneBtn.dataset.hiddenIds || '[]'); } catch (e) {}
-          if (!toDelete.length) return;
-          if (!window.confirm('Remove ' + toDelete.length + ' filtered-out hit' + (toDelete.length === 1 ? '' : 's') + ' and rebuild the quick tree?')) {
-            return;
-          }
-          pruneBtn.disabled = true;
-          $.ajax({
-            type: 'POST',
-            url: "{% url 'blast_delete_seqs' object.id %}",
-            data: {
-              'todelete': toDelete,
-              csrfmiddlewaretoken: '{{ csrf_token }}'
-            },
-            success: function () { location.reload(); },
-            error: function () { pruneBtn.disabled = false; }
+        if (pruneBtn) {
+          pruneBtn.addEventListener('click', function () {
+            var toDelete = [];
+            try { toDelete = JSON.parse(pruneBtn.dataset.hiddenIds || '[]'); } catch (e) {}
+            if (!toDelete.length) return;
+            if (!window.confirm('Remove ' + toDelete.length + ' filtered-out hit' + (toDelete.length === 1 ? '' : 's') + ' and rebuild the quick tree?')) {
+              return;
+            }
+            pruneBtn.disabled = true;
+            $.ajax({
+              type: 'POST',
+              url: "{% url 'blast_delete_seqs' object.id %}",
+              data: {
+                'todelete': toDelete,
+                csrfmiddlewaretoken: '{{ csrf_token }}'
+              },
+              success: function () { location.reload(); },
+              error: function () { pruneBtn.disabled = false; }
+            });
           });
-        });
+        }
         applyFilters();
       })();
     </script>

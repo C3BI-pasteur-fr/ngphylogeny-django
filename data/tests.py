@@ -1255,6 +1255,40 @@ class DataSecurityHardeningTest(TestCase):
                 seqfetch._http_get('https://rest.uniprot.org/uniprotkb/P69905.fasta')
         fake_resp.close.assert_called_once()
 
+    def test_open_galaxy_download_url_rejects_cross_origin_urls(self):
+        from urllib.error import URLError
+        from data.views import _open_galaxy_download_url
+
+        gi = Mock(base_url='http://fake-galaxy.example.org', key='secret-key')
+        with patch('data.views.urlopen') as mock_urlopen:
+            for bad_url in ('https://evil.example/steal', '//evil.example/steal', 'file:///etc/passwd'):
+                with self.assertRaises(URLError):
+                    _open_galaxy_download_url(gi, bad_url)
+            mock_urlopen.assert_not_called()
+
+    def test_display_raw_returns_413_when_dataset_exceeds_limit(self):
+        ds = {'history_id': 'sec-hist', 'download_url': '/api/datasets/big/display'}
+        fake_dl = Mock()
+        fake_dl.read.return_value = b'A' * 11
+        with patch('data.views.MAX_DATASET_DISPLAY_BYTES', 10), \
+             patch('bioblend.galaxy.datasets.DatasetClient.show_dataset', return_value=ds), \
+             patch('data.views.urlopen', return_value=fake_dl):
+            resp = self.client.get(reverse('display_raw', kwargs={'file_id': 'big1'}))
+        self.assertEqual(resp.status_code, 413)
+
+    def test_measure_managed_galaxy_dataset_fails_closed_on_download_error(self):
+        from urllib.error import URLError
+        from data.views import measure_managed_galaxy_dataset
+
+        gi = Mock(base_url='http://fake-galaxy.example.org', key='secret-key')
+        gi.datasets.show_dataset.return_value = {
+            'history_id': 'sec-hist',
+            'download_url': '/api/datasets/d1/display',
+        }
+        with patch('data.views._open_galaxy_download_url', side_effect=URLError('down')):
+            with self.assertRaises(ValueError):
+                measure_managed_galaxy_dataset(gi, self.server, 'd1')
+
 
 
 

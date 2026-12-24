@@ -167,14 +167,10 @@ class BlastRunView(DetailView):
     model = BlastRun
     template_name = 'blast/result.html'
 
-    def get_object(self):
-        o = super(BlastRunView, self).get_object()
-        add_blast_id_to_session(self.request, str(o.id))
-        return o
-
     def get_context_data(self, **kwargs):
         context = super(BlastRunView, self).get_context_data(**kwargs)
         run = self.object
+        context['can_modify_blastrun'] = can_modify_blastrun(self.request, run)
         hit_rows = []
         for s in run.blastsubject_set.all():
             metrics = compute_blast_hit_metrics(run.query_seq, s.subject_seq, s.subject_fullseq)

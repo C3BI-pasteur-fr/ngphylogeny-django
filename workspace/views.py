@@ -6,7 +6,7 @@ import re
 import tempfile
 import zipfile
 from urllib.error import HTTPError, URLError
-from urllib.parse import urljoin
+from urllib.parse import urljoin, urlsplit
 from urllib.request import Request, urlopen
 
 import requests
@@ -22,6 +22,7 @@ from django.urls import reverse, reverse_lazy
 from django.utils import timezone
 from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import ensure_csrf_cookie
+from django.views.decorators.http import require_POST
 from django.views.generic import TemplateView, ListView, DeleteView, UpdateView, DetailView, View
 from django.views.generic.edit import SingleObjectMixin
 from bioblend.galaxy.client import ConnectionError
@@ -35,7 +36,7 @@ from galaxy.decorator import connection_galaxy
 from galaxy.outage import (
     GALAXY_UNREACHABLE_EXCEPTIONS, galaxy_polling_paused, is_galaxy_outage,
     pause_galaxy_polling)
-from .access import can_modify_history, get_managed_dataset, is_managed_history
+from .access import can_modify_history, get_managed_dataset
 from .models import WorkspaceHistory
 from .reports import CATEGORY_LABELS, build_report_web_context
 from .rocrate import build_rocrate_metadata
@@ -49,6 +50,7 @@ from .tasks import updateworkspacestatus
 # (nothing here does - see WorkspacePermalinkView's own docstring for
 # why that's fine).
 PERMALINK_SALT = 'workspace.permalink'
+_GALAXY_DATASET_ID_RE = re.compile(r'^[A-Za-z0-9_-]{1,128}$')
 
 from utils import ip
 
@@ -544,7 +546,8 @@ def export_all_zip(request, history_id):
     gi = request.galaxy
     galaxy_server = request.galaxy_server
     w = get_object_or_404(
-        WorkspaceHistory, history=history_id, galaxy_server=galaxy_server)
+        WorkspaceHistory, history=history_id, galaxy_server=galaxy_server,
+        deleted=False)
     w.history_content = _parse_history_json(w.history_content_json, [])
     w.history_info = _parse_history_json(
         w.history_info_json, {'id': history_id})
@@ -588,7 +591,13 @@ def export_all_zip(request, history_id):
                     dlurl = ds_meta.get('download_url') if isinstance(ds_meta, dict) else None
                     if not dlurl:
                         continue
-                    req = Request(urljoin(gi.base_url, dlurl), headers={'x-api-key': gi.key})
+                    resolved_url = urljoin(gi.base_url, dlurl)
+                    base_parts = urlsplit(gi.base_url)
+                    target_parts = urlsplit(resolved_url)
+                    if (target_parts.scheme != base_parts.scheme
+                            or target_parts.netloc != base_parts.netloc):
+                        continue
+                    req = Request(resolved_url, headers={'x-api-key': gi.key})
                     with urlopen(req, timeout=20) as resp:
                         payload = resp.read(max_total_bytes - written_bytes + 1)
                     if written_bytes + len(payload) > max_total_bytes:
@@ -630,7 +639,8 @@ def export_rocrate(request, history_id):
     gi = request.galaxy
     galaxy_server = request.galaxy_server
     w = get_object_or_404(
-        WorkspaceHistory, history=history_id, galaxy_server=galaxy_server)
+        WorkspaceHistory, history=history_id, galaxy_server=galaxy_server,
+        deleted=False)
     w.history_content = _parse_history_json(w.history_content_json, [])
     w.history_info = _parse_history_json(
         w.history_info_json, {'id': history_id})
@@ -668,9 +678,10 @@ class WorkspaceHistoryObjectMixin(SingleObjectMixin):
         server = self.request.galaxy_server
         hist_id = self.kwargs.get(self.pk_url_kwarg)
         if not hist_id:
-            hist_id = self.request.session["last_history"]
-        w = queryset.get(history=hist_id,
-                         galaxy_server=server)
+            hist_id = self.request.session.get("last_history")
+        if not hist_id:
+            raise Http404("History not found")
+        w = get_object_or_404(queryset, history=hist_id, galaxy_server=server)
         if w.monitored and not w.finished and not w.deleted:
             updateworkspacestatus.delay(hist_id)
 
@@ -827,51 +838,68 @@ class HistoryContentRefreshView(WorkspaceHistoryObjectMixin, DetailView):
         return context
 
 
+@require_POST
 @connection_galaxy
 def get_dataset_toolprovenance(request, history_id, ):
     """
     Ajax: return tool id who produced the dataset
     """
-    if not is_managed_history(history_id, request.galaxy_server):
+    w = WorkspaceHistory.objects.filter(
+        history=history_id,
+        galaxy_server=request.galaxy_server,
+        deleted=False,
+    ).first()
+    if w is None:
         raise Http404("History not found")
     context = dict()
-    if request.POST:
-        gi = request.galaxy
+    gi = request.galaxy
 
-        data_id = request.POST.get('dataset_id')
-        if data_id:
-            try:
-                dataset_provenance = gi.histories.show_dataset_provenance(
-                    history_id,
-                    data_id,
-                    follow=False)
-                context.update({'tool_id': dataset_provenance.get("tool_id"),
-                                'dataset_id': data_id})
-            except (ConnectionError, requests.exceptions.RequestException):
-                # Galaxy (or a proxy in front of it) can be transiently
-                # unreachable/return a 502 - this endpoint is now polled
-                # frequently (once per dataset, every 10s - see the
-                # history detail page's step chain/table), so a single
-                # hiccup shouldn't turn into an unhandled Django 500 (and
-                # an admin error email under DEBUG=False) on every failed
-                # poll. Both exception types matter here, not just
-                # bioblend's own ConnectionError: bioblend's own retry
-                # logic (bioblend.galaxy.client.Client._get) only catches
-                # requests.exceptions.ConnectionError itself (converting
-                # it to this one) - a plain read timeout
-                # (requests.exceptions.ReadTimeout, the likely shape of a
-                # slow/overloaded rather than fully unreachable Galaxy,
-                # and specifically what GalaxyUser.get_galaxy_instance's
-                # new timeout=30 is meant to turn a stuck request into)
-                # isn't a ConnectionError subclass and would otherwise
-                # propagate straight through uncaught. The client already
-                # treats a failed request the same as any other rejected
-                # promise - see history_contents_refreshable.html's own
-                # .then(success, fail) handling - a non-2xx status is
-                # enough for that.
-                return HttpResponse(
-                    json.dumps({'dataset_id': data_id}),
-                    content_type='application/json', status=502)
+    data_id = (request.POST.get('dataset_id') or '').strip()
+    if data_id:
+        if not _GALAXY_DATASET_ID_RE.match(data_id):
+            return HttpResponse(
+                json.dumps({'error': 'Invalid dataset_id'}),
+                content_type='application/json', status=400)
+        content = _parse_history_json(w.history_content_json, [])
+        if isinstance(content, list) and content:
+            known_ids = {
+                item.get('id') for item in content
+                if isinstance(item, dict) and item.get('id')
+            }
+            if known_ids and data_id not in known_ids:
+                raise Http404("Dataset not found")
+        try:
+            dataset_provenance = gi.histories.show_dataset_provenance(
+                history_id,
+                data_id,
+                follow=False)
+            context.update({'tool_id': dataset_provenance.get("tool_id"),
+                            'dataset_id': data_id})
+        except (ConnectionError, requests.exceptions.RequestException):
+            # Galaxy (or a proxy in front of it) can be transiently
+            # unreachable/return a 502 - this endpoint is now polled
+            # frequently (once per dataset, every 10s - see the
+            # history detail page's step chain/table), so a single
+            # hiccup shouldn't turn into an unhandled Django 500 (and
+            # an admin error email under DEBUG=False) on every failed
+            # poll. Both exception types matter here, not just
+            # bioblend's own ConnectionError: bioblend's own retry
+            # logic (bioblend.galaxy.client.Client._get) only catches
+            # requests.exceptions.ConnectionError itself (converting
+            # it to this one) - a plain read timeout
+            # (requests.exceptions.ReadTimeout, the likely shape of a
+            # slow/overloaded rather than fully unreachable Galaxy,
+            # and specifically what GalaxyUser.get_galaxy_instance's
+            # new timeout=30 is meant to turn a stuck request into)
+            # isn't a ConnectionError subclass and would otherwise
+            # propagate straight through uncaught. The client already
+            # treats a failed request the same as any other rejected
+            # promise - see history_contents_refreshable.html's own
+            # .then(success, fail) handling - a non-2xx status is
+            # enough for that.
+            return HttpResponse(
+                json.dumps({'dataset_id': data_id}),
+                content_type='application/json', status=502)
     return HttpResponse(json.dumps(context), content_type='application/json')
 
 
@@ -1210,9 +1238,13 @@ class DeleteAllHistories(View):
     def get(self,request):
         return render(request, self.template_name, {})
 
-    def post(self,request):
+    def post(self, request):
         if "yes" in request.POST:
-            for e in WorkspaceHistory.objects.filter(history__in=request.session.get('histories', [])).filter(deleted=False):
+            session_ids = list(request.session.get('histories', []))
+            deleted_ids = set()
+            for e in WorkspaceHistory.objects.filter(history__in=session_ids, deleted=False):
+                if not can_modify_history(request, e):
+                    continue
                 if e.workflow is not None:
                     deletegalaxyworkflow.delay(e.workflow.id_galaxy)
                     e.workflow.deleted = True
@@ -1220,6 +1252,14 @@ class DeleteAllHistories(View):
                 e.deleted = True
                 e.save()
                 deletegalaxyhistory.delay(e.history)
+                deleted_ids.add(e.history)
+            if deleted_ids:
+                request.session['histories'] = [
+                    hid for hid in session_ids if hid not in deleted_ids
+                ]
+                if request.session.get('last_history') in deleted_ids:
+                    request.session['last_history'] = None
+                request.session.modified = True
         return redirect('previous_analyses')
 
 @method_decorator(connection_galaxy, name="dispatch")

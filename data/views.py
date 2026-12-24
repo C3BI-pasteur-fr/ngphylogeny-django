@@ -26,15 +26,25 @@ from utils import biofile
 from utils.ratelimit import check_fetcher_rate_limit
 
 
+MAX_DATASET_DOWNLOAD_BYTES = 100 * 1024 * 1024
+MAX_DATASET_DISPLAY_BYTES = 25 * 1024 * 1024
+
+
 def _open_galaxy_download_url(gi, dlurl):
     """
     Raw (non-bioblend) fetch of a dataset's actual file content, once
     get_managed_dataset() has already succeeded and handed back a download_url
     (see CLAUDE.md's "x-api-key header" note on why this bypasses
-    bioblend entirely). Raises HTTPError/URLError uncaught by design -
-    callers render a clean error page instead.
+    bioblend entirely). Verifies the resolved URL stays on gi.base_url's
+    origin before sending the Galaxy API key. Raises HTTPError/URLError
+    uncaught by design - callers render a clean error page instead.
     """
     url = urljoin(gi.base_url, dlurl)
+    base = urlsplit(gi.base_url)
+    target = urlsplit(url)
+    if (not target.scheme or not target.netloc
+            or target.scheme != base.scheme or target.netloc != base.netloc):
+        raise URLError("Download URL host mismatch")
     req = Request(url, headers={'x-api-key': gi.key})
     return urlopen(req, timeout=30)
 
@@ -106,27 +116,27 @@ class UploadMixin(object):
         """
             upload file into galaxy history: return galaxy response
         """
-
-        tmpfile = tempfile.NamedTemporaryFile()
-        for chunk in file.chunks():
-            tmpfile.write(chunk)
-        tmpfile.flush()
-
-        # Same sanitization as upload_content() above - see
-        # biofile.sanitize_sequence_content's own docstring.
-        tmpfile.seek(0)
-        sanitized = biofile.sanitize_sequence_content(tmpfile.read())
-        tmpfile.seek(0)
-        tmpfile.truncate()
-        tmpfile.write(sanitized)
-        tmpfile.flush()
-
         if history_id:
             self.history_id = history_id
         else:
             self.history_id = get_or_create_history(self.request)
 
-        return self.request.galaxy.tools.upload_file(path=tmpfile.name, file_name=file.name, history_id=self.history_id)
+        with tempfile.NamedTemporaryFile() as tmpfile:
+            for chunk in file.chunks():
+                tmpfile.write(chunk)
+            tmpfile.flush()
+
+            # Same sanitization as upload_content() above - see
+            # biofile.sanitize_sequence_content's own docstring.
+            tmpfile.seek(0)
+            sanitized = biofile.sanitize_sequence_content(tmpfile.read())
+            tmpfile.seek(0)
+            tmpfile.truncate()
+            tmpfile.write(sanitized)
+            tmpfile.flush()
+
+            return self.request.galaxy.tools.upload_file(
+                path=tmpfile.name, file_name=file.name, history_id=self.history_id)
 
 
 @method_decorator(connection_galaxy, name="dispatch")
@@ -216,7 +226,7 @@ def measure_managed_galaxy_dataset(gi, galaxy_server, file_id):
     try:
         response = _open_galaxy_download_url(gi, dlurl)
     except (HTTPError, URLError):
-        return (0, 0, False)
+        raise ValueError("Could not verify selected session file size.")
     try:
         raw = response.read(max_bytes + 1)
     finally:
@@ -235,7 +245,7 @@ def measure_managed_galaxy_dataset(gi, galaxy_server, file_id):
     return (0, 0, False)
 
 
-def _fetch_managed_dataset_bytes(request, file_id):
+def _fetch_managed_dataset_bytes(request, file_id, max_bytes=MAX_DATASET_DOWNLOAD_BYTES):
     gi = request.galaxy
     data = get_managed_dataset(gi, request.galaxy_server, file_id)
     dlurl = data.get('download_url')
@@ -250,9 +260,15 @@ def _fetch_managed_dataset_bytes(request, file_id):
     except (HTTPError, URLError) as e:
         return data, None, _galaxy_download_error_response(request, e)
     try:
-        payload = response.read()
+        payload = response.read(max_bytes + 1)
     finally:
         response.close()
+    if len(payload) > max_bytes:
+        return data, None, HttpResponse(
+            "Dataset exceeds the maximum size allowed for this operation.",
+            content_type='text/plain; charset=utf-8',
+            status=413,
+        )
     return data, payload, None
 
 
@@ -274,7 +290,8 @@ def download_file(request, file_id):
 @connection_galaxy
 def display_raw(request, file_id):
     """Display raw dataset content safely as sandboxed plain text."""
-    _, payload, error_response = _fetch_managed_dataset_bytes(request, file_id)
+    _, payload, error_response = _fetch_managed_dataset_bytes(
+        request, file_id, max_bytes=MAX_DATASET_DISPLAY_BYTES)
     if error_response is not None:
         return error_response
     stream_response = HttpResponse(payload, content_type='text/plain; charset=utf-8')
@@ -336,9 +353,15 @@ def tree_visualization(request, file_id):
         except (HTTPError, URLError) as e:
             return _galaxy_download_error_response(request, e)
         try:
-            raw_tree = response.read()
+            raw_tree = response.read(MAX_DATASET_DISPLAY_BYTES + 1)
         finally:
             response.close()
+        if len(raw_tree) > MAX_DATASET_DISPLAY_BYTES:
+            return HttpResponse(
+                "Tree dataset exceeds the maximum size allowed for visualization.",
+                content_type='text/plain; charset=utf-8',
+                status=413,
+            )
         # .decode(): the template embeds this in a JS string literal
         # via {{ newick_tree|escapejs }} (see treeviz/tree.html).
         return render(request,
@@ -365,9 +388,15 @@ def display_tree_msa(request, tree_id, msa_id):
         except (HTTPError, URLError) as e:
             return _galaxy_download_error_response(request, e)
         try:
-            raw_tree = response.read()
+            raw_tree = response.read(MAX_DATASET_DISPLAY_BYTES + 1)
         finally:
             response.close()
+        if len(raw_tree) > MAX_DATASET_DISPLAY_BYTES:
+            return HttpResponse(
+                "Tree dataset exceeds the maximum size allowed for visualization.",
+                content_type='text/plain; charset=utf-8',
+                status=413,
+            )
         return render(
             request,
             template_name='msaviz/tree_msa.html',
@@ -403,9 +432,15 @@ def export_to_itol(request, file_id):
         except (HTTPError, URLError) as e:
             return _galaxy_download_error_response(request, e)
         try:
-            raw_tree = response.read()
+            raw_tree = response.read(MAX_DATASET_DISPLAY_BYTES + 1)
         finally:
             response.close()
+        if len(raw_tree) > MAX_DATASET_DISPLAY_BYTES:
+            return HttpResponse(
+                "Tree dataset exceeds the maximum size allowed for export.",
+                content_type='text/plain; charset=utf-8',
+                status=413,
+            )
         with tempfile.NamedTemporaryFile() as tmpfile:
             tmpfile.write(raw_tree)
             tmpfile.flush()

@@ -127,6 +127,27 @@ class FeedbackCreateViewTest(TestCase):
 
         self.assertEqual(Feedback.objects.count(), 1)
 
+    @override_settings(NGPHYLO_FEEDBACK_MAX_PER_HOUR=2)
+    def test_form_valid_rate_limits_repeated_submissions(self):
+        from django.core.cache import cache
+        cache.clear()
+        view = FeedbackCreateView()
+        view.request = self.client.get('/').wsgi_request
+        view.request.META['REMOTE_ADDR'] = '198.51.100.42'
+
+        with patch('surveys.views.send_feedback_notification_email') as mock_send, \
+             patch.object(FeedbackCreateView, 'form_invalid', return_value='rate-limited') as mock_invalid:
+            for _ in range(2):
+                form, _ = self._saving_form()
+                view.form_valid(form)
+            third_form, _ = self._saving_form()
+            res = view.form_valid(third_form)
+
+        self.assertEqual(res, 'rate-limited')
+        self.assertEqual(mock_send.call_count, 2)
+        third_form.add_error.assert_called_once()
+        mock_invalid.assert_called_once_with(third_form)
+
 
 class FeedbackAntiSpamTest(TestCase):
     """

@@ -595,6 +595,10 @@ class BlastHitMetricsAndFilterViewTest(TestCase):
             blastrun=run,
         )
 
+        session = self.client.session
+        session['blastruns'] = [str(run.id)]
+        session.save()
+
         response = self.client.get('/blast/%s' % run.id)
         self.assertEqual(response.status_code, 200)
         html = response.content.decode()
@@ -789,6 +793,42 @@ class BlastSecurityValidationTest(TestCase):
         )
         self.assertEqual(resp.status_code, 403)
         self.assertTrue(BlastSubject.objects.filter(pk=subj.pk).exists())
+
+    @patch('blast.views.build_tree')
+    def test_viewing_blast_run_does_not_grant_session_ownership(self, mock_build_tree):
+        from django.urls import reverse
+        run = BlastRun.objects.create(
+            query_id='q1', query_seq='ACGT', status=BlastRun.FINISHED,
+            tree='(q1:0.1,s1:0.1);',
+        )
+        subj = BlastSubject.objects.create(
+            subject_id='s1', subject_seq='ACGT', subject_fullseq='ACGT',
+            blastrun=run)
+
+        # Visiting GET /blast/<uuid> must remain read-only for non-owners.
+        view_resp = self.client.get('/blast/%s' % run.id)
+        self.assertEqual(view_resp.status_code, 200)
+        html = view_resp.content.decode()
+        self.assertNotIn('id="blast-prune-filtered"', html)
+        self.assertNotIn('id="submit"', html)
+        self.assertNotIn(str(run.id), self.client.session.get('blastruns', []))
+
+        # All mutating/destructive endpoints must still return 403 afterwards.
+        self.assertEqual(
+            self.client.post('/blast/%s/delete' % run.id).status_code, 403)
+        self.assertEqual(
+            self.client.post('/blast/subject/%s/delete' % subj.id).status_code, 403)
+        self.assertEqual(
+            self.client.post(
+                reverse('blast_delete_seqs', kwargs={'pk': run.id}),
+                {'todelete': [str(subj.id)]},
+            ).status_code,
+            403,
+        )
+        run.refresh_from_db()
+        self.assertFalse(run.deleted)
+        self.assertTrue(BlastSubject.objects.filter(pk=subj.pk).exists())
+        mock_build_tree.delay.assert_not_called()
 
 
 

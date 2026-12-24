@@ -762,3 +762,19 @@ class ToolSecurityHardeningTest(TestCase):
         resp = self.client.get(reverse('tool_form', kwargs={'pk': hidden.pk}))
         self.assertEqual(resp.status_code, 404)
 
+    def test_get_tool_name_requires_post_and_validates_tool_id(self):
+        url = reverse('get_tool_name')
+        self.assertEqual(self.client.get(url).status_code, 405)
+
+        with patch('bioblend.galaxy.tools.ToolClient.show_tool') as mock_show:
+            for bad_id in ('../histories', 'a/../../etc', 'tool?key=1', 'tool#frag'):
+                resp = self.client.post(url, {'tool_id': bad_id})
+                self.assertEqual(resp.status_code, 400, bad_id)
+            mock_show.assert_not_called()
+
+            mock_show.return_value = {'name': 'MAFFT'}
+            good_id = 'toolshed.g2.bx.psu.edu/repos/devteam/mafft/rbc_mafft/7.221.3'
+            ok = self.client.post(url, {'tool_id': good_id})
+            self.assertEqual(ok.status_code, 200)
+            self.assertEqual(ok.json()['name'], 'MAFFT')
+

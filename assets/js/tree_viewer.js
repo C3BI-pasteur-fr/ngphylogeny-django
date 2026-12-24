@@ -1706,13 +1706,73 @@
                     this.newick = sanitizeNewick(t.getNewick());
                 } catch (e) {}
             }
-            if (state.ann && typeof state.ann === 'object') {
-                this.tipAnnotations = state.ann;
-                this.legendTitle = state.lt || 'Groups';
+            if (state.ann && typeof state.ann === 'object' && !Array.isArray(state.ann)) {
+                var safeColorRe = /^(#[0-9a-fA-F]{3,8}|rgb\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*\)|rgba\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*(?:0|1|0?\.\d+)\s*\))$/;
+                var isSafeKey = function (k) {
+                    return typeof k === 'string' && k.length > 0 && k.length <= 256
+                        && k !== '__proto__' && k !== 'constructor' && k !== 'prototype';
+                };
+                var safeAnn = Object.create(null);
+                var annKeys = Object.keys(state.ann);
+                var maxAnn = Math.min(annKeys.length, 2000);
+                for (var ai = 0; ai < maxAnn; ai++) {
+                    var ak = annKeys[ai];
+                    if (!isSafeKey(ak)) continue;
+                    var av = state.ann[ak];
+                    if (!av || typeof av !== 'object') continue;
+                    var aColor = typeof av.color === 'string' ? av.color.trim() : '';
+                    if (!safeColorRe.test(aColor)) continue;
+                    var aGroup = typeof av.group === 'string' ? av.group.slice(0, 120) : '';
+                    safeAnn[ak] = { color: aColor, group: aGroup };
+                }
+                this.tipAnnotations = safeAnn;
+                this.legendTitle = (typeof state.lt === 'string' && state.lt.trim())
+                    ? state.lt.trim().slice(0, 120) : 'Groups';
                 this._rebuildLegendItems();
             }
             if (Array.isArray(state.ms)) {
-                this.metadataStrips = state.ms;
+                var stripColorRe = /^(#[0-9a-fA-F]{3,8}|rgb\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*\)|rgba\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*(?:0|1|0?\.\d+)\s*\))$/;
+                var isSafeStripKey = function (k) {
+                    return typeof k === 'string' && k.length > 0 && k.length <= 256
+                        && k !== '__proto__' && k !== 'constructor' && k !== 'prototype';
+                };
+                var safeStrips = [];
+                var maxStrips = Math.min(state.ms.length, 20);
+                for (var si = 0; si < maxStrips; si++) {
+                    var rawStrip = state.ms[si];
+                    if (!rawStrip || typeof rawStrip !== 'object') continue;
+                    var sName = typeof rawStrip.name === 'string'
+                        ? rawStrip.name.slice(0, 120) : ('Attr ' + (si + 1));
+                    var sVals = Object.create(null);
+                    if (rawStrip.values && typeof rawStrip.values === 'object' && !Array.isArray(rawStrip.values)) {
+                        var vKeys = Object.keys(rawStrip.values);
+                        var maxVals = Math.min(vKeys.length, 2000);
+                        for (var vi = 0; vi < maxVals; vi++) {
+                            var vk = vKeys[vi];
+                            if (!isSafeStripKey(vk)) continue;
+                            var vv = rawStrip.values[vk];
+                            if (!vv || typeof vv !== 'object') continue;
+                            var vc = typeof vv.color === 'string' ? vv.color.trim() : '';
+                            if (!stripColorRe.test(vc)) continue;
+                            var vl = typeof vv.label === 'string' ? vv.label.slice(0, 120) : '';
+                            sVals[vk] = { label: vl, color: vc };
+                        }
+                    }
+                    var sLegend = [];
+                    if (Array.isArray(rawStrip.legend)) {
+                        var maxLeg = Math.min(rawStrip.legend.length, 50);
+                        for (var li = 0; li < maxLeg; li++) {
+                            var lv = rawStrip.legend[li];
+                            if (!lv || typeof lv !== 'object') continue;
+                            var lc = typeof lv.color === 'string' ? lv.color.trim() : '';
+                            if (!stripColorRe.test(lc)) continue;
+                            var ll = typeof lv.label === 'string' ? lv.label.slice(0, 120) : '';
+                            sLegend.push({ label: ll, color: lc });
+                        }
+                    }
+                    safeStrips.push({ name: sName, values: sVals, legend: sLegend });
+                }
+                this.metadataStrips = safeStrips;
             }
             return true;
         } catch (e) {

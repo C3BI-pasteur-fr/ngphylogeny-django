@@ -13,7 +13,25 @@ require session or account ownership (or staff privileges).
 """
 from django.http import Http404
 
+from galaxy.models import GalaxyUser
 from workspace.models import WorkspaceHistory
+
+
+def _is_anonymous_history(wsph):
+    """
+    Return True when wsph has no real account owner — either user_id is
+    None or user_id is the shared anonymous GalaxyUser account for its
+    Galaxy server (see workspace.views.create_history).
+    """
+    if wsph.user_id is None:
+        return True
+    if wsph.galaxy_server_id is None:
+        return False
+    return GalaxyUser.objects.filter(
+        galaxy_server_id=wsph.galaxy_server_id,
+        user_id=wsph.user_id,
+        anonymous=True,
+    ).exists()
 
 
 def is_managed_history(history_id, galaxy_server):
@@ -51,8 +69,12 @@ def can_modify_history(request, wsph):
     """
     Return True iff the caller is authorized to mutate or delete wsph:
     - staff / superuser,
-    - the authenticated owner of wsph, or
-    - a browser session that holds wsph.history in session['histories'].
+    - for account-owned histories (non-anonymous wsph.user): ONLY the
+      authenticated owner (never another user's session via a shared
+      workspace permalink),
+    - for anonymous histories (user is None or the shared anonymous
+      GalaxyUser): a browser session holding wsph.history in
+      session['histories'].
     """
     if request is None or wsph is None:
         return False
@@ -60,8 +82,12 @@ def can_modify_history(request, wsph):
     if user is not None and getattr(user, 'is_authenticated', False):
         if getattr(user, 'is_staff', False) or getattr(user, 'is_superuser', False):
             return True
-        if wsph.user_id is not None and wsph.user_id == user.pk:
-            return True
+    if not _is_anonymous_history(wsph):
+        return bool(
+            user is not None
+            and getattr(user, 'is_authenticated', False)
+            and wsph.user_id == user.pk
+        )
     session = getattr(request, 'session', None)
     if session is not None and wsph.history in (session.get('histories') or []):
         return True
